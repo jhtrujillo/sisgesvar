@@ -1065,10 +1065,13 @@ const toggleCruzamiento = (car: any, event: Event) => {
 
 };
 
-// Función para enviar los cruzamientos y pasar al siguiente paso con feedback visual inmediato
+// Función para enviar los cruzamientos y pasar al siguiente paso con feedback visual inmediato y auto-optimización
 const submitCruzamientos = async () => {
   if (isNavigating.value) return;
   isNavigating.value = true;
+  // Indicar al Paso 4 que viene desde Paso 3 para ejecutar la selección óptima de las mejores cruzas automáticamente
+  sessionStorage.setItem("sivarcc_run_auto_optimize", "1");
+  localStorage.removeItem(`sivarcc_step4_selection_${selectedCdCntble.value}_${selectedMegaAmbiente.value}`);
   // Permite pintar inmediatamente el estado de carga y vaciar la tabla antes del cambio de ruta
   await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   router.push({ name: "crossing_suggestion_per_project.show" });

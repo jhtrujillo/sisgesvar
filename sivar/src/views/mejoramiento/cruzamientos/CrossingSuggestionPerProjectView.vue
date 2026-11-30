@@ -1439,7 +1439,8 @@ const viabilidadesMatriz = computed(() => {
 const autofecundacionesSeleccionadas = ref<Set<string>>(new Set());
 const selectedVariety = ref(localStorage.getItem("selectedVariety") || "");
 const selectedIdProject = ref(localStorage.getItem("selectedIdProject") || "");
-const draftKey = computed(() => `sivarcc_draft_crossings_${selectedCdCntble.value}_${selectedMegaAmbiente.value}`);
+const matrixCandidateKey = computed(() => `sivarcc_draft_crossings_${selectedCdCntble.value}_${selectedMegaAmbiente.value}`);
+const draftKey = computed(() => `sivarcc_step4_selection_${selectedCdCntble.value}_${selectedMegaAmbiente.value}`);
 const emasculadasKey = computed(() => `sivarcc_draft_emasculadas_${selectedCdCntble.value}_${selectedMegaAmbiente.value}`);
 const isSaving = ref(false);
 const isFinished = ref(false);
@@ -1700,8 +1701,47 @@ async function loadSuggestionCrossings() {
         }
       }
 
-      // 2. Restaurar borrador usando Map O(1) (de ~520M comparaciones a < 2ms) o auto-optimizar en plano
-      const storedDraft = localStorage.getItem(draftKey.value);
+      // 1.5 Aplicar exclusiones/emasculaciones manuales traídas desde el Paso 3 sobre original_viabilidad
+      const storedStep3Candidates = localStorage.getItem(matrixCandidateKey.value);
+      if (storedStep3Candidates) {
+        const step3List = JSON.parse(storedStep3Candidates);
+        const step3Map = new Map<string, any>();
+        if (Array.isArray(step3List)) {
+          for (let i = 0; i < step3List.length; i++) {
+            const d = step3List[i];
+            if (d && d.varA && d.varB) {
+              step3Map.set(`${d.varA.trim()}|${d.varB.trim()}`, d);
+            }
+          }
+        }
+        for (let r = 0; r < rowsToProcess.length; r++) {
+          const row = rowsToProcess[r];
+          if (!row) continue;
+          for (let c = 0; c < row.length; c++) {
+            const car = row[c];
+            if (car && car.varA && car.varB) {
+              const match = step3Map.get(`${car.varA.trim()}|${car.varB.trim()}`);
+              if (match) {
+                if (!match.viabilidad && car.original_viabilidad) {
+                  car.original_viabilidad = false;
+                  car.manual_excluded = true;
+                } else if (match.viabilidad && match.emasculado) {
+                  car.original_viabilidad = true;
+                  car.emasculado = true;
+                }
+              }
+            }
+          }
+        }
+      }
+
+      // 2. Si venimos del Paso 3 ("Programar Cruzamientos") o no hay selección previa en Paso 4, auto-optimizar siempre las mejores cruzas
+      const forceAutoOptimize = sessionStorage.getItem("sivarcc_run_auto_optimize") === "1";
+      if (forceAutoOptimize) {
+        sessionStorage.removeItem("sivarcc_run_auto_optimize");
+      }
+
+      const storedDraft = !forceAutoOptimize ? localStorage.getItem(draftKey.value) : null;
       if (storedDraft) {
         const savedState = JSON.parse(storedDraft);
         const draftMap = new Map<string, any>();
@@ -1720,22 +1760,21 @@ async function loadSuggestionCrossings() {
             const car = row[c];
             if (car && car.varA && car.varB) {
               const match = draftMap.get(`${car.varA.trim()}|${car.varB.trim()}`);
-              if (match) {
-                const sexConflict = !car.original_viabilidad && (Number(car.polen) > 20 || Number(car.polen2) <= 20) && !match.emasculado;
-                car.viabilidad = sexConflict ? false : match.viabilidad;
-                if (!car.viabilidad) {
-                  car.flores_madre = 0;
-                  car.flores_padre = 0;
-                } else {
-                  car.flores_madre = car.flores_madre || 1;
-                  car.flores_padre = car.flores_padre || 1;
-                }
+              if (match && match.viabilidad !== false) {
+                car.viabilidad = true;
+                car.flores_madre = match.flores_madre || 1;
+                car.flores_padre = match.flores_padre || 1;
+                if (match.emasculado) car.emasculado = true;
+              } else {
+                car.viabilidad = false;
+                car.flores_madre = 0;
+                car.flores_padre = 0;
               }
             }
           }
         }
       } else {
-        // Optimizar sobre objetos planos antes de entregarlos a Vue
+        // Optimizar automáticamente las mejores cruzas antes de entregarlas a Vue
         await autoOptimizarFlores(true, rawData);
       }
 
@@ -1925,13 +1964,20 @@ function toggleCruzamiento(car: any, event: Event) {
   }
 
 
-  // Guardar estado actual de cruzamientos en localStorage (Auto-save)
+  // Guardar únicamente los cruces seleccionados en Paso 4 (liviano e instantáneo)
   const rows = viabilidadesMatriz.value || [];
-  const savedState: Array<{ varA: string; varB: string; viabilidad: boolean }> = [];
+  const savedState: Array<{ varA: string; varB: string; viabilidad: boolean; flores_madre: number; flores_padre: number; emasculado?: boolean }> = [];
   rows.forEach((row: any) => {
     row.forEach((c: any) => {
-      if (c && c.varA && c.varB) {
-        savedState.push({ varA: c.varA.trim(), varB: c.varB.trim(), viabilidad: !!c.viabilidad, emasculado: !!c.emasculado });
+      if (c && c.viabilidad && c.varA && c.varB) {
+        savedState.push({
+          varA: c.varA.trim(),
+          varB: c.varB.trim(),
+          viabilidad: true,
+          flores_madre: Number(c.flores_madre || 1),
+          flores_padre: Number(c.flores_padre || 1),
+          emasculado: !!c.emasculado
+        });
       }
     });
   });
@@ -2117,14 +2163,9 @@ function getCausaInviabilidad(cell: any): string {
     motivos.push("Falta de información agronómica");
   }
 
-  // Si tiene viabilidad manual override (ej: restaurado del localStorage como deshabilitado)
-  const storedDraft = localStorage.getItem(draftKey.value);
-  if (storedDraft) {
-    const disabledCrosses = JSON.parse(storedDraft);
-    const matches = disabledCrosses.some((d: any) => d.varA === cell.varA && d.varB === cell.varB);
-    if (matches) {
-      motivos.push("Excluido por usuario");
-    }
+  // Si fue excluido manualmente por el usuario en el Paso 3 (O(1) sin JSON.parse)
+  if (cell.manual_excluded) {
+    motivos.push("Excluido por usuario");
   }
 
   return motivos.length > 0 ? motivos.join(" | ") : "-";
@@ -2757,8 +2798,9 @@ async function finalizarProceso() {
 
     await CrossingsService.saveCrossingsBatch(batchPayload);
 
-    // 5. Limpiar el borrador correspondiente al finalizar con éxito
+    // 5. Limpiar borradores correspondientes al finalizar con éxito
     localStorage.removeItem(draftKey.value);
+    localStorage.removeItem(matrixCandidateKey.value);
     localStorage.removeItem("cruzamientos");
 
     toast.success("¡Programación de cruzamientos guardada con éxito!");
