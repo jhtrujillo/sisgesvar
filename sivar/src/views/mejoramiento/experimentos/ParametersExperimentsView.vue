@@ -1594,7 +1594,12 @@ const tratamientosDisponibles = async () => {
     }
 
     try {
-      await treatmentsSeasonStore.getTreatmentsSeasonList(model.nTemporada, model.nMinimoPlantas, model.nTotalPlantas, model.nIdDiseno);
+      await treatmentsSeasonStore.getTreatmentsSeasonList(
+        String(model.nTemporada || ""),
+        String(model.nIdDiseno || 0),
+        Number(model.nMinimoPlantas) || 0,
+        Number(model.nTotalPlantas) || 0
+      );
 
       tableData.value =
         treatmentsSeasonStore.treatmentsSeasonFilter?.tratamientos.map((item: any) => ({
@@ -1663,13 +1668,17 @@ const addTratamientosTemporada = async (arrayIds: Array<{ id_crzmnto: string; pl
       return;
     }
 
-    let targetDisenoId = model.cTipoEnsayo === "F" ? dataListIdDisenoF.value : dataListIdDisenoI.value;
+    const effectiveType = testigo === "No"
+      ? (model.cTipoEnsayo || activeTrialTypeTab.value || "F")
+      : (activeTrialTypeTab.value || model.cTipoEnsayo || "F");
+
+    let targetDisenoId = effectiveType === "F" ? dataListIdDisenoF.value : dataListIdDisenoI.value;
 
     if (!targetDisenoId) {
       if (model.nProyecto && model.nSerie && model.nEstado) {
         toast.info("Inicializando encabezado del experimento...");
         await crearNuevoExperimento();
-        targetDisenoId = model.cTipoEnsayo === "F" ? dataListIdDisenoF.value : dataListIdDisenoI.value;
+        targetDisenoId = effectiveType === "F" ? dataListIdDisenoF.value : dataListIdDisenoI.value;
       }
     }
 
@@ -1692,9 +1701,7 @@ const addTratamientosTemporada = async (arrayIds: Array<{ id_crzmnto: string; pl
     if (result) {
       toast.success("Tratamientos agregados con éxito al experimento");
       closeModal();
-      if (dataListIdDisenoF.value && dataListIdDisenoI.value) {
-        await treatmentsExperimentsStore.getTreatmentsExperimentsList(dataListIdDisenoF.value, dataListIdDisenoI.value);
-      }
+      await refreshTreatmentsTables();
     }
   } catch (error) {
     console.error("Error al guardar tratamiento:", error);
@@ -1728,7 +1735,8 @@ const onSearchTestigosInput = async () => {
 
 const fetchVarietiesTestigos = async (search: string) => {
   try {
-    const targetDisenoId = model.cTipoEnsayo === "F" ? dataListIdDisenoF.value : dataListIdDisenoI.value;
+    const effectiveType = activeTrialTypeTab.value || model.cTipoEnsayo || "F";
+    const targetDisenoId = effectiveType === "F" ? dataListIdDisenoF.value : dataListIdDisenoI.value;
     const tipoReg = currentTestigoType.value === 'Si' ? 'tf' : 'tm';
     const searchQuery = search.trim() !== '' ? search.trim() : 'ALL';
     const res: any = await api.get(`${urls.API_URL}getRegistros/variedad/${tipoReg}/${encodeURIComponent(searchQuery)}/${targetDisenoId || 0}`, {}, true);

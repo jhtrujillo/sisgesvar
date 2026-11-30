@@ -83,7 +83,6 @@ class EnsayoController extends Controller
         $usersList = \App\Models\User::select('id_usrio', 'nmbre')->orderBy('nmbre')->get();
 
         $page = (int) $request->input('page', 1);
-        file_put_contents(base_path('storage/logs/debug_page.log'), "[" . date('Y-m-d H:i:s') . "] page_input=" . $request->input('page', 'NULL') . " | page_casted=$page | all_params=" . json_encode($request->all()) . "\n", FILE_APPEND);
 
         return response()->json([
             'ensayos' => $query->withCount('adjuntos')->paginate($perPage, ['*'], 'page', $page)->withQueryString(),
@@ -182,6 +181,8 @@ class EnsayoController extends Controller
                 'success' => true,
                 'message' => 'Registros del Ensayo importados y validados exitosamente.'
             ], 200);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            throw $e;
         } catch (\Exception $e) {
             return response()->json(['success' => false, 'error' => $e->getMessage()], 500);
         }
@@ -387,16 +388,13 @@ class EnsayoController extends Controller
                 ]
             );
 
-            file_put_contents(base_path('storage/logs/debug_save.log'), "[" . date('Y-m-d H:i:s') . "] SUCCESS Saved\n", FILE_APPEND);
-
             return response()->json([
                 'success' => true,
                 'message' => 'Registro actualizado con éxito.',
                 'ensayo' => $ensayo
             ], 200);
         } catch (\Exception $e) {
-            file_put_contents(base_path('storage/logs/debug_save.log'), "[" . date('Y-m-d H:i:s') . "] ERROR: " . $e->getMessage() . "\n", FILE_APPEND);
-            throw $e; // Re-throw to let Laravel handle redirect, but we logged it!
+            throw $e;
         }
     }
 
@@ -490,6 +488,11 @@ class EnsayoController extends Controller
      */
     public function standardizationPreview(\Illuminate\Http\Request $request)
     {
+        $user = $request->user();
+        if (!$user || !in_array($user->role, ['JEFE', 'ADMIN'], true)) {
+            return response()->json(['error' => 'Sin permisos para acceder a la estandarización.'], 403);
+        }
+
         // 1. Map and Cache all Master Catalogs with pre-normalized lookups
         $allMasters = \App\Models\Catalogo::select('id', 'categoria', 'valor')->get()->groupBy('categoria');
         

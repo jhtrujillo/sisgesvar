@@ -114,7 +114,7 @@ class ExperimentosController extends Controller
                     ->select('nmro_cmpo', 'nmbre_cmpo')
                     ->where([
                         ['area', '=', $value->area],
-                        ['nmbre_cmpo', '<>', '""']
+                        ['nmbre_cmpo', '<>', '']
                     ])
                     ->whereNotNull('nmbre_cmpo')
                     ->orderBy('nmbre_cmpo', 'asc')
@@ -1037,6 +1037,7 @@ class ExperimentosController extends Controller
             $disenoEnc = DisenoEncabezado::find($id_dsno_enc);
 
             if (!$disenoEnc) {
+                DB::rollBack();
                 return response()->json([
                     'success' => false,
                     'message' => 'Encabezado de diseño no encontrado (' . $id_dsno_enc . ').',
@@ -1119,24 +1120,28 @@ class ExperimentosController extends Controller
                         break;
 
                     case "lattice_simple":
+                        $tratamientos = ($disenoExperimental[0]->entrdas ?? 0) + ($disenoExperimental[0]->tstgos ?? 0);
                         $parametros = [
-                            'modelo' => 'alpha_lattice',
-                            'tratamientos' => 15,
-                            'bloques' => 3,
-                            'repeticiones' => 2,
-                            'semilla' => 55,
-                            'localidades' => 5
+                            'modelo' => 'lattice',
+                            'tratamientos' => $tratamientos > 0 ? $tratamientos : 15,
+                            'tipo' => 2,
+                            'semilla' => random_int(0, 1000),
+                            'nombrerandom' => 'Mersenne-Twister',
+                            'localidades' => ($disenoExperimental[0]->lclddes ?? 5) > 0 ? $disenoExperimental[0]->lclddes : 5,
                         ];
-                        $this->getModeloEstadistico($parametros);
-                        $saved = $this->latticeSimple($id_dsno_enc, $i, $disenoExperimental[0]->rptcnes);
+                        $saved = ($i === 1) ? $this->lattice($id_dsno_enc, $parametros) : ['saved' => true];
                         break;
 
                     default:
                         break;
                 }
 
-                if (!$saved) {
-                    $errorSaving = 'No se pudo crear la localidad ' . $i;
+                $isFailed = !$saved || (is_array($saved) && array_key_exists('saved', $saved) && !$saved['saved']);
+                if ($isFailed) {
+                    $errorSaving = (is_array($saved) && !empty($saved['message']))
+                        ? $saved['message']
+                        : 'No se pudo crear la localidad ' . $i;
+                    $saved = false;
                     break;
                 }
 
@@ -1506,7 +1511,12 @@ class ExperimentosController extends Controller
         $models = $resp['models'];
 
         if ($resp['status'] != '200') {
-            dd('si entra es porque rweb falla');
+            \Log::error('Error comunicando con servicio estadístico R (rweb)', [
+                'method' => __METHOD__,
+                'id_dsno_enc' => $id_dsno_enc,
+                'status' => $resp['status'] ?? null,
+            ]);
+            return ['saved' => false, 'message' => 'Error al comunicarse con el servicio estadístico R.'];
         }
 
         $registros = DB::connection('sivar')->table('diseno_det')
@@ -1552,7 +1562,12 @@ class ExperimentosController extends Controller
         $models = $resp['models'];
 
         if ($resp['status'] != '200') {
-            dd('si entra es porque rweb falla');
+            \Log::error('Error comunicando con servicio estadístico R (rweb)', [
+                'method' => __METHOD__,
+                'id_dsno_enc' => $id_dsno_enc,
+                'status' => $resp['status'] ?? null,
+            ]);
+            return ['saved' => false, 'message' => 'Error al comunicarse con el servicio estadístico R.'];
         }
 
         $registros = DB::connection('sivar')->table('diseno_det')
@@ -1605,7 +1620,12 @@ class ExperimentosController extends Controller
         $models = $resp['models'];
 
         if ($resp['status'] != '200') {
-            dd('si entra es porque rweb falla');
+            \Log::error('Error comunicando con servicio estadístico R (rweb)', [
+                'method' => __METHOD__,
+                'id_dsno_enc' => $id_dsno_enc,
+                'status' => $resp['status'] ?? null,
+            ]);
+            return ['saved' => false, 'message' => 'Error al comunicarse con el servicio estadístico R.'];
         }
 
         $registros = DB::connection('sivar')->table('diseno_det')

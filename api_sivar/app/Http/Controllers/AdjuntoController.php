@@ -23,7 +23,7 @@ class AdjuntoController extends Controller
             }
         }
 
-        $adjuntos = $ensayo->adjuntos()->with('user:id,name')->latest()->get();
+        $adjuntos = $ensayo->adjuntos()->with('user:id_usrio,nmbre')->latest()->get();
 
         return response()->json($adjuntos);
     }
@@ -67,7 +67,7 @@ class AdjuntoController extends Controller
 
         return response()->json([
             'message' => 'Archivo subido correctamente.',
-            'adjunto' => $adjunto->load('user:id,name')
+            'adjunto' => $adjunto->load('user:id_usrio,nmbre')
         ]);
     }
 
@@ -91,7 +91,7 @@ class AdjuntoController extends Controller
         $user = auth('api')->user();
 
         // Ensure user owns the file or is Jefe/Admin
-        if ($user->role !== 'JEFE' && $adjunto->user_id !== $user->id) {
+        if ($adjunto->user_id !== $user->id && !in_array($user->role, ['JEFE', 'ADMIN'], true)) {
             return response()->json(['error' => 'No tienes permisos para eliminar este archivo.'], 403);
         }
 

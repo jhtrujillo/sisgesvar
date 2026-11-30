@@ -110,6 +110,17 @@ class CatalogoController extends Controller
             ], 200);
         }
 
+        $exists = Catalogo::where('categoria', $category)
+            ->whereRaw('LOWER(valor) = ?', [mb_strtolower($newValue)])
+            ->where('id', '!=', $catalogo->id)
+            ->exists();
+
+        if ($exists) {
+            return response()->json([
+                'message' => 'Ya existe un registro con ese valor en esta categoría.'
+            ], 422);
+        }
+
         DB::beginTransaction();
         try {
             // 1. Update the catalog item

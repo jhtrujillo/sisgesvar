@@ -18,7 +18,7 @@ export async function getUsuariosProyecto(proyectoId: number): Promise<any> {
 
 export async function assignUsuarioProyecto(proyectoId: number, usuarioId: number, rol: string): Promise<any> {
   const url = `${urls.API_URL}admin/proyectos/${proyectoId}/usuarios`;
-  return await api.post(url, { usuario_id: usuarioId, rol }, {}, true);
+  return await api.post(url, { usuario_id: usuarioId, rol }, true);
 }
 
 export async function removeUsuarioProyecto(proyectoId: number, usuarioId: number): Promise<any> {

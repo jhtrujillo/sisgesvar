@@ -340,7 +340,7 @@ const filteredProyectos = computed(() => {
     const matchText =
       !q ||
       (p.nm_prycto && p.nm_prycto.toLowerCase().includes(q)) ||
-      (p.cd_cntble && p.cd_cntble.toLowerCase().includes(q));
+      (p.cd_cntble != null && String(p.cd_cntble).toLowerCase().includes(q));
 
     let matchProgram = true;
     if (selectedProgram.value !== "all") {
