@@ -137,13 +137,13 @@ class CrossingService
                             $testigoVal = ($testigo != null && isset($testigo->$caracteristica)) ? $testigo->$caracteristica : null;
 
                             if ($hasA) {
-                                $vm += ($this->calcularValorMerito($caracteristica, $florA_eval, $ponderado->ponderado, $testigoVal)) / 100;
+                                $vm += $this->calcularValorMerito($caracteristica, $florA_eval, $ponderado->ponderado, $testigoVal);
                                 $pesoEvaluadoA += (float) $ponderado->ponderado;
                             }
 
                             $hasB = $florB_eval && isset($florB_eval->$caracteristica) && $florB_eval->$caracteristica !== '' && !is_null($florB_eval->$caracteristica);
                             if ($hasB) {
-                                $vm2 += ($this->calcularValorMerito($caracteristica, $florB_eval, $ponderado->ponderado, $testigoVal)) / 100;
+                                $vm2 += $this->calcularValorMerito($caracteristica, $florB_eval, $ponderado->ponderado, $testigoVal);
                                 $pesoEvaluadoB += (float) $ponderado->ponderado;
                             }
 
@@ -175,24 +175,41 @@ class CrossingService
                     }
                 }
 
-                // Otras condiciones 
-                if (($florB->sxo == "Hembra" || $florB->sxo == "HD" || $florB->sxo == "HF")) {
+                // Otras condiciones biológicas y genéticas
+                if ($florA->vrdad === $florB->vrdad) {
+                    $prev = isset($viabilidad['causa_veto']) && $viabilidad['viabilidad'] === false ? $viabilidad['causa_veto'] . " | " : "";
+                    $viabilidad['viabilidad'] = false;
+                    $viabilidad['causa_veto'] = $prev . "Restricción de Autogamia";
+                }
+
+                $polenA = is_numeric(str_replace(',', '.', (string)($florA->polen ?? ''))) ? (float)str_replace(',', '.', (string)$florA->polen) : null;
+                $polenB = is_numeric(str_replace(',', '.', (string)($florB->polen ?? ''))) ? (float)str_replace(',', '.', (string)$florB->polen) : null;
+                $isHembraB = in_array($florB->sxo, ['Hembra', 'HD', 'HF'], true) || ($polenB !== null && $polenB <= 20);
+                $isMachoA = in_array($florA->sxo, ['Macho', 'MD', 'MF'], true) || ($polenA !== null && $polenA > 20);
+
+                if ($isHembraB) {
                     $prev = isset($viabilidad['causa_veto']) && $viabilidad['viabilidad'] === false ? $viabilidad['causa_veto'] . " | " : "";
                     $viabilidad['viabilidad'] = false;
                     $viabilidad['causa_veto'] = $prev . "Incompatibilidad de sexo (Ambos son Hembra)";
                 }
-                if (($florA->sxo == "Macho" || $florA->sxo == "MD" || $florA->sxo == "MF")) {
+                if ($isMachoA) {
                     $prev = isset($viabilidad['causa_veto']) && $viabilidad['viabilidad'] === false ? $viabilidad['causa_veto'] . " | " : "";
                     $viabilidad['viabilidad'] = false;
                     $viabilidad['causa_veto'] = $prev . "Incompatibilidad de sexo (Ambos son Macho)";
                 }
 
-                // Normalizar VM proporcionalmente a los pesos evaluados para evitar sesgo por datos faltantes
+                if ($florA->vrdad !== $florB->vrdad && $viabilidad['kinship_score'] > 0.125) {
+                    $prev = isset($viabilidad['causa_veto']) && $viabilidad['viabilidad'] === false ? $viabilidad['causa_veto'] . " | " : "";
+                    $viabilidad['viabilidad'] = false;
+                    $viabilidad['causa_veto'] = $prev . "Parentesco (Kinship) excede límite (0.125)";
+                }
+
+                // Calcular promedio ponderado real (escala 1–9) independiente de si los pesos suman 100 o más
                 $viabilidad['vm'] = $pesoEvaluadoA > 0
-                    ? round(($vm * ($pesoTotalActivo / $pesoEvaluadoA)), 2)
+                    ? round($vm / $pesoEvaluadoA, 2)
                     : null;
                 $viabilidad['vm2'] = $pesoEvaluadoB > 0
-                    ? round(($vm2 * ($pesoTotalActivo / $pesoEvaluadoB)), 2)
+                    ? round($vm2 / $pesoEvaluadoB, 2)
                     : null;
                 array_push($arregloFlorA, $viabilidad);
             }
@@ -354,7 +371,8 @@ class CrossingService
             ->join('remote_pg_sipro', 'remote_pg_sipro.id_prycto', '=', 'floracion.id_pr');
 
         if ($includeMeta) {
-            $q->leftJoin('proyecto_caracteres', 'proyecto_caracteres.id', '=', 'floracion.id_crcter');
+            $q->leftJoin('caracteres', 'caracteres.id_crcter', '=', 'floracion.id_crcter')
+              ->leftJoin('proyecto_caracteres', 'proyecto_caracteres.id', '=', 'floracion.id_crcter');
         }
 
         if ($fuente === 'bg') {
@@ -384,33 +402,37 @@ class CrossingService
         $q->whereBetween('floracion.fcha', [$opts['fechai'], $opts['fechaf']])
           ->where('floracion.estado', '=', 0);
 
+        $polenAvgSql = "ROUND(AVG(NULLIF(REPLACE(CAST(\"floracion\".\"polen\" AS TEXT), ',', '.'), '')::numeric), 1) as polen";
+
         if ($includeMeta) {
             $q->groupBy(
                 'floracion.vrdad',
                 'floracion.sxo',
-                'floracion.polen',
                 'floracion.id_pr',
+                'caracteres.id_crcter',
+                'caracteres.nmbre_crcter',
                 'proyecto_caracteres.id',
                 'proyecto_caracteres.nombre',
                 'remote_pg_sipro.nm_prycto'
             )->select(DB::raw(
                 "\"floracion\".\"vrdad\", COUNT(DISTINCT \"floracion\".\"id_flrcion\") as cantidad_flores, " .
-                "\"floracion\".\"sxo\", \"floracion\".\"polen\", \"floracion\".\"id_pr\", " .
-                "\"proyecto_caracteres\".\"nombre\" as id_crcter, \"proyecto_caracteres\".\"id\" as id_caracter, " .
+                "\"floracion\".\"sxo\", {$polenAvgSql}, \"floracion\".\"id_pr\", " .
+                "COALESCE(\"caracteres\".\"nmbre_crcter\", \"proyecto_caracteres\".\"nombre\") as id_crcter, " .
+                "COALESCE(\"caracteres\".\"id_crcter\", \"proyecto_caracteres\".\"id\") as id_caracter, " .
                 "\"remote_pg_sipro\".\"nm_prycto\" as nombre_proyecto, {$traitsSql}"
-            ))->orderBy('floracion.polen');
+            ))->orderByRaw('polen ASC NULLS LAST');
         } else {
             if ($fuente === 'bg') {
-                $q->groupBy('floracion.vrdad', 'floracion.sxo', 'floracion.polen')
+                $q->groupBy('floracion.vrdad', 'floracion.sxo')
                   ->select(DB::raw(
                       "\"floracion\".\"vrdad\", COUNT(DISTINCT \"floracion\".\"id_flrcion\") as cantidad_flores, " .
-                      "\"floracion\".\"sxo\", \"floracion\".\"polen\", {$traitsSql}"
+                      "\"floracion\".\"sxo\", {$polenAvgSql}, {$traitsSql}"
                   ));
             } else {
                 $q->groupBy('floracion.vrdad', 'floracion.sxo')
                   ->select(DB::raw(
                       "\"floracion\".\"vrdad\", COUNT(DISTINCT \"floracion\".\"id_flrcion\") as cantidad_flores, " .
-                      "\"floracion\".\"sxo\", avg(NULLIF(REPLACE(CAST(polen AS TEXT), ',', '.'), '')::numeric) as polen, {$traitsSql}"
+                      "\"floracion\".\"sxo\", {$polenAvgSql}, {$traitsSql}"
                   ));
             }
             $q->orderBy('floracion.vrdad');

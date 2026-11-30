@@ -876,7 +876,7 @@ onMounted(() => {
     selectedMegaAmbiente.value = storedMegaAmbiente;
   }
 
-  const storedCdCntble = localStorage.getItem("selectedCdCntble");
+  const storedCdCntble = localStorage.getItem("selectedCdCntble") || localStorage.getItem("lastSelectedCdCntble");
   if (storedCdCntble) {
     selectedCdCntble.value = storedCdCntble;
   }

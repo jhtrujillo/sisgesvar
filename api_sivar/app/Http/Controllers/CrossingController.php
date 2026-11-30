@@ -199,8 +199,21 @@ class CrossingController extends Controller
                     $caracterMadre = isset($florMadre[2]) && $florMadre[2] !== '' ? $florMadre[2] : null;
                     $idPrMadre = (isset($projMadreRaw) && is_numeric($projMadreRaw) && trim((string)$projMadreRaw) !== '') ? (int)$projMadreRaw : null;
 
-                    $madreFlowerIds = $this->obtenerYDesactivarFlores($varMadre, $projMadreRaw, $caracterMadre, $cantMadre, $usedIdsInBatch);
-                    $idFlrMadre = !empty($madreFlowerIds) ? $madreFlowerIds[0] : null;
+                    $padre = explode(",", $padresVal);
+                    $firstPadreItem = trim($padre[0] ?? '');
+                    $firstPadreVar = $firstPadreItem !== '' ? (explode("_", $firstPadreItem)[0] ?? '') : '';
+                    $isSelfing = ($autoVal == 1) || ($varMadre !== '' && $varMadre === $firstPadreVar);
+
+                    // Regla biológica: la autofecundación de machos no consume panojas del inventario ni se duplica
+                    if ($isSelfing) {
+                        $idFlrMadre = null;
+                        if (stripos($obsVal, '[AUTOFECUNDACIÓN]') === false) {
+                            $obsVal = "[AUTOFECUNDACIÓN] " . $obsVal;
+                        }
+                    } else {
+                        $madreFlowerIds = $this->obtenerYDesactivarFlores($varMadre, $projMadreRaw, $caracterMadre, $cantMadre, $usedIdsInBatch);
+                        $idFlrMadre = !empty($madreFlowerIds) ? $madreFlowerIds[0] : null;
+                    }
 
                     $crossingRecord = [
                         "pias de procedencia" => "Colombia",
@@ -217,7 +230,6 @@ class CrossingController extends Controller
                         "id_flrcion_mdre" => $idFlrMadre,
                     ];
 
-                    $padre = explode(",", $padresVal);
                     $caracter_padre = "";
                     for ($i = 1; $i <= count($padre); $i++) {
                         $pItem = trim($padre[$i - 1]);
@@ -232,8 +244,12 @@ class CrossingController extends Controller
 
                             $idPrPadre = (isset($projPadreRaw) && is_numeric($projPadreRaw) && trim((string)$projPadreRaw) !== '') ? (int)$projPadreRaw : null;
 
-                            $padreFlowerIds = $this->obtenerYDesactivarFlores($varPadre, $projPadreRaw, $carPadre, $cantPadre, $usedIdsInBatch);
-                            $idFlrPadre = !empty($padreFlowerIds) ? $padreFlowerIds[0] : null;
+                            if ($isSelfing) {
+                                $idFlrPadre = null;
+                            } else {
+                                $padreFlowerIds = $this->obtenerYDesactivarFlores($varPadre, $projPadreRaw, $carPadre, $cantPadre, $usedIdsInBatch);
+                                $idFlrPadre = !empty($padreFlowerIds) ? $padreFlowerIds[0] : null;
+                            }
 
                             $caracteristica = "vrdad_pdre" . $i;
                             $origen = "id_pr_pdre" . $i;
@@ -246,38 +262,6 @@ class CrossingController extends Controller
                         }
                     }
                     $crossingsToInsert[] = $crossingRecord;
-
-                    if ($autoVal == 1) {
-                        $padre = explode(",", $padresVal);
-                        $pItemAuto = trim($padre[0] ?? '');
-                        $flor_padre = explode("_", $pItemAuto);
-                        $varPadreAuto = $flor_padre[0] ?? '';
-                        $projPadreAutoRaw = isset($flor_padre[1]) ? str_replace("9999", "", $flor_padre[1]) : null;
-                        $carPadreAuto = isset($flor_padre[2]) && $flor_padre[2] !== '' ? $flor_padre[2] : null;
-                        $idPrPadreAuto = (isset($projPadreAutoRaw) && is_numeric($projPadreAutoRaw) && trim((string)$projPadreAutoRaw) !== '') ? (int)$projPadreAutoRaw : null;
-
-                        $autoMadreIds = $this->obtenerYDesactivarFlores($varPadreAuto, $projPadreAutoRaw, $carPadreAuto, 1, $usedIdsInBatch);
-                        $autoPadreIds = $this->obtenerYDesactivarFlores($varPadreAuto, $projPadreAutoRaw, $carPadreAuto, 1, $usedIdsInBatch);
-
-                        $crossingsToInsert[] = [
-                            "pias de procedencia" => "Colombia",
-                            "Sitio de cruzamiento" => "CNC",
-                            "Estacion_Experimental" => "EESA",
-                            "vrdad_mdre" => $varPadreAuto,
-                            "id_pr_mdre" => $idPrPadreAuto,
-                            "vrdad_pdre1" => $varPadreAuto,
-                            "grpo_crzmnto_pdre" => $carPadreAuto,
-                            "grpo_crzmnto_mdre" => $carPadreAuto,
-                            "id_pr_pdre1" => $idPrPadreAuto,
-                            "obsrvcnes" => $obsVal,
-                            "id_flrcion_mdre" => !empty($autoMadreIds) ? $autoMadreIds[0] : null,
-                            "id_flrcion_pdre1" => !empty($autoPadreIds) ? $autoPadreIds[0] : null,
-                            "fcha_crzmnto" => now(),
-                            "usuario_creacion" => $usuario ? $usuario->id_usrio : null,
-                            "proyecto" => $projPadreAutoRaw,
-                            "id_ponderados" => $idPondVal,
-                        ];
-                    }
                 }
 
                 // Insertar fila por fila dentro de la transacción para soportar distinta cantidad de padres/columnas en el mismo lote

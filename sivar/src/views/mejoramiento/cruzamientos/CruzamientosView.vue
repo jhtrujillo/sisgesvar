@@ -145,13 +145,22 @@ function iniciarProgramacion() {
   localStorage.removeItem("selectedVariety");
   localStorage.removeItem("selectedMegaAmbiente");
   localStorage.removeItem("selectedCdCntble");
+  localStorage.removeItem("lastSelectedCdCntble");
   localStorage.removeItem("selectedIdProject");
+  localStorage.removeItem("filtroCaracterIndividual");
   localStorage.removeItem("cruzamientos");
 
-  // Limpiar borradores guardados de sugerencias
+  // Limpiar borradores guardados de sugerencias (incluyendo prefijos sivarcc_ actuales)
   for (let i = 0; i < localStorage.length; i++) {
     const key = localStorage.key(i);
-    if (key && (key.startsWith("suggestion_draft_") || key.startsWith("cruzamientos_draft_"))) {
+    if (
+      key &&
+      (key.startsWith("suggestion_draft_") ||
+        key.startsWith("cruzamientos_draft_") ||
+        key.startsWith("sivarcc_draft_crossings_") ||
+        key.startsWith("sivarcc_step4_selection_") ||
+        key.startsWith("sivarcc_draft_emasculadas_"))
+    ) {
       localStorage.removeItem(key);
       i--; // Disminuir el índice para no saltarse elementos tras remover
     }

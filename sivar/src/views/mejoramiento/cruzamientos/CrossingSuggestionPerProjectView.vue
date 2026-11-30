@@ -679,7 +679,7 @@
                   @toggle-cross="toggleCruzamiento"
                   @open-flower-modal="openFlowerAdjustmentModal"
                   @toggle-riesgos="assistantOcultarRiesgos = !assistantOcultarRiesgos"
-                  :getDisp="(varName) => cantidadesMap[varName] || 0"
+                  :getDisp="(varName, isMadre = false) => Math.max(0, getCantidadFlores(varName) - getFloresUsadas(varName, isMadre))"
                   :getDistanciaLocal="getDistancia"
                   :getIndiceCombinadoLocal="getIndiceCombinado"
                 />
@@ -697,7 +697,7 @@
                   @toggle-cross="toggleCruzamiento"
                   @open-flower-modal="openFlowerAdjustmentModal"
                   @toggle-riesgos="assistantOcultarRiesgos = !assistantOcultarRiesgos"
-                  :getDisp="(varName) => cantidadesMap[varName] || 0"
+                  :getDisp="(varName, isMadre = false) => Math.max(0, getCantidadFlores(varName) - getFloresUsadas(varName, isMadre))"
                   :getDistanciaLocal="getDistancia"
                   :getIndiceCombinadoLocal="getIndiceCombinado"
                 />
@@ -1425,7 +1425,7 @@ const SuggestionCrossingPerProjectStore = useSuggestionCrossingPerProjectStore()
 const ParametizeWeightedStore = useParametizeWeightedCrossingStore();
 const router = useRouter();
 const toast = useToast();
-const selectedCdCntble = ref(localStorage.getItem("selectedCdCntble") || "");
+const selectedCdCntble = ref(localStorage.getItem("selectedCdCntble") || localStorage.getItem("lastSelectedCdCntble") || "");
 const selectedMegaAmbiente = ref(localStorage.getItem("selectedMegaAmbiente") || "");
 
 /**
@@ -1535,9 +1535,13 @@ const {
   () => pendingRawFilterData?.distancias || SuggestionCrossingPerProjectStore.suggestionCrossingsPerProjectFilter?.distancias
 );
 
-// Auto-seleccionar la primera madre disponible al cargar el asistente
+// Auto-seleccionar o resincronizar la madre disponible al cargar/recargar el asistente
 watch(assistantFemales, (females) => {
-  if (!selectedFemaleRow.value && females && females.length > 0) {
+  if (!females || females.length === 0) {
+    selectedFemaleRow.value = null;
+    return;
+  }
+  if (!selectedFemaleRow.value || !females.includes(selectedFemaleRow.value)) {
     selectedFemaleRow.value = females[0];
   }
 }, { immediate: true });
@@ -1632,10 +1636,11 @@ async function loadSuggestionCrossings() {
     selectedFemaleRow.value = null;
     try {
       const caracterFiltro = localStorage.getItem("filtroCaracterIndividual");
+      const pondProj = localStorage.getItem("selectedCdCntble") || "General";
       // 0. Obtener datos planos SIN disparar reactividad aún sobre las 22,801 celdas
       const rawData = await SuggestionCrossingPerProjectStore.getSuggestionCrossingPerProjectList(
         activeIdProj,
-        activeProj,
+        pondProj,
         activeVariety,
         activeAmb,
         caracterFiltro,
@@ -1643,7 +1648,7 @@ async function loadSuggestionCrossings() {
       );
 
       if (!ParametizeWeightedStore.parametizeWeightedCrossingFilter || !ParametizeWeightedStore.parametizeWeightedCrossingFilter.ponderados) {
-        await ParametizeWeightedStore.getParametizeWeightedCrossingList(activeProj, activeAmb);
+        await ParametizeWeightedStore.getParametizeWeightedCrossingList(pondProj, activeAmb);
       }
 
       if (!rawData) {
@@ -1773,6 +1778,19 @@ async function loadSuggestionCrossings() {
             }
           }
         }
+        // Autofecundación siempre activa para machos (polen > 20) al restaurar borrador
+        autofecundacionesSeleccionadas.value.clear();
+        const rawCantMapDraft: Record<string, number> = {};
+        (rawData.flores || []).forEach((f: any) => {
+          rawCantMapDraft[f.vrdad] = (rawCantMapDraft[f.vrdad] || 0) + Number(f.numero || 0);
+        });
+        if (rowsToProcess.length > 0 && rowsToProcess[0]) {
+          rowsToProcess[0].forEach((cell: any) => {
+            if (cell && cell.varB && Number(cell.polen2) > 20 && (rawCantMapDraft[cell.varB] || 0) > 0) {
+              autofecundacionesSeleccionadas.value.add(cell.varB);
+            }
+          });
+        }
       } else {
         // Optimizar automáticamente las mejores cruzas antes de entregarlas a Vue
         await autoOptimizarFlores(true, rawData);
@@ -1796,10 +1814,10 @@ const cantidadesMap = computed(() => {
   
   const map: Record<string, number> = {};
   
-  // En Paso 4, 'flores' contiene el inventario real (f.numero). 
-  // flores_bg, flores_pr, etc., son clones con joins agronómicos, sumarlos duplicaría el inventario.
+  // En Paso 4, 'flores' contiene el inventario real (f.numero) agrupado por proyecto/carácter.
+  // Se acumula (+=) para no sobrescribir flores de la misma variedad en múltiples caracteres.
   rawFlores.forEach((f: any) => {
-    map[f.vrdad] = f.numero || 0;
+    map[f.vrdad] = (map[f.vrdad] || 0) + Number(f.numero || 0);
   });
   
   return map;
@@ -2555,7 +2573,7 @@ async function autoOptimizarFlores(silent: boolean | Event = false, rawFilterDat
   const rawCantMap: Record<string, number> = {};
   if (rawFilterData) {
     (rawFilterData.flores || []).forEach((f: any) => {
-      rawCantMap[f.vrdad] = Number(f.numero || 0);
+      rawCantMap[f.vrdad] = (rawCantMap[f.vrdad] || 0) + Number(f.numero || 0);
     });
   }
   const getCant = (v: string) => (rawFilterData ? (rawCantMap[v] || 0) : getCantidadFlores(v));
@@ -2644,7 +2662,7 @@ async function autoOptimizarFlores(silent: boolean | Event = false, rawFilterDat
       // Calcular puntaje matemático (IC o DG)
       let val = 0;
       if (isIC) {
-        val = getIndiceCombinado(m, p, car.vm2) || 0;
+        val = getIndiceCombinado(m, p, car.vm, car.vm2) || 0;
       } else {
         const dgString = getDistancia(m, p);
         val = dgString === "NA" ? -9999 : Number(dgString) || 0;
@@ -2764,8 +2782,8 @@ async function finalizarProceso() {
             id_caracter: cell.id_caracter2,
             id_caracter2: cell.id_caracter2, // Mismo caracter
             viabilidad: true,
-            flores_madre: 1,
-            flores_padre: 1
+            flores_madre: 0,
+            flores_padre: 0
           });
         }
       });
@@ -2787,9 +2805,9 @@ async function finalizarProceso() {
         id_ponderados: idPonderado,
         proyectos: `${car.proyecto}`,
         autofecundado: autofecundado,
-        // Variables añadidas para consumo asimétrico de flores
-        flores_madre: car.flores_madre ?? 1,
-        flores_padre: car.flores_padre ?? 1,
+        // Regla biológica: autofecundación no descuenta panojas del inventario
+        flores_madre: autofecundado === 1 ? 0 : (car.flores_madre ?? 1),
+        flores_padre: autofecundado === 1 ? 0 : (car.flores_padre ?? 1),
         // Añadimos estas variables para mostrarlas en el UI del Resumen
         varA: car.varA,
         varB: car.varB
@@ -2805,10 +2823,12 @@ async function finalizarProceso() {
 
     toast.success("¡Programación de cruzamientos guardada con éxito!");
 
-    // 6. Calcular estadísticas de resumen de flores usadas y libres
+    // 6. Calcular estadísticas de resumen de flores usadas y libres (excluyendo autofecundaciones de costo 0)
     let usadasCount = 0;
     batchPayload.forEach((c: any) => {
-      usadasCount += Number(c.flores_madre ?? 1) + Number(c.flores_padre ?? 1);
+      if (c.autofecundado !== 1) {
+        usadasCount += Number(c.flores_madre ?? 1) + Number(c.flores_padre ?? 1);
+      }
     });
     totalFloresUsadas.value = usadasCount;
 
