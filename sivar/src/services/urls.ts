@@ -14,6 +14,8 @@ const API_SUERTES = API_URL + "siembra-campo/suertes";
 const API_LOTES = API_URL + "siembra-campo/lotes";
 const API_FLORACION_VALIDATE = API_URL + "siembra-campo/floracion/validate-import";
 const API_FLORACION_EXECUTE = API_URL + "siembra-campo/floracion/execute-import";
+const API_FLORACION_SCAN = API_URL + "siembra-campo/floracion/scan-viveros";
+const API_FLORACION_QUICK_CREATE = API_URL + "siembra-campo/floracion/quick-create-vivero";
 
 // URLS USERs
 const API_USERS = API_URL + "users";
@@ -107,6 +109,8 @@ export default {
   API_LOTES,
   API_FLORACION_VALIDATE,
   API_FLORACION_EXECUTE,
+  API_FLORACION_SCAN,
+  API_FLORACION_QUICK_CREATE,
   API_PROYECTOS: API_URL + "siembra-campo/proyectos",
   API_RESPONSABLES: API_URL + "siembra-campo/responsables",
   API_AMBIENTES: API_URL + "siembra-campo/ambientes"
