@@ -329,24 +329,26 @@
                         </div>
 
                         <!-- Mosaico -->
-                        <div class="border rounded-xl p-3 flex flex-col justify-between" :class="getDiseaseClass(profile.traits.mosaico_p)">
+                        <div class="border rounded-xl p-3 flex flex-col justify-between" :class="getDiseaseClass(pctToDiseaseGrade(profile.traits.mosaico_p))">
                           <span class="text-[10px] font-bold block uppercase tracking-wider">Mosaico</span>
                           <div class="flex items-center justify-between mt-1">
-                            <span class="text-xs font-black">{{ getDiseaseLabel(profile.traits.mosaico_p) }}</span>
-                            <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-white/40 border border-current/25"
-                              >Escala: {{ formatScale(profile.traits.mosaico_p) }}</span
-                            >
+                            <span class="text-xs font-black">{{ getDiseaseLabel(pctToDiseaseGrade(profile.traits.mosaico_p)) }}</span>
+                            <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-white/40 border border-current/25">
+                              Grado: {{ pctToDiseaseGrade(profile.traits.mosaico_p) ?? "N/A" }}
+                              <span v-if="pctToDiseaseGrade(profile.traits.mosaico_p) !== null" class="opacity-75">({{ formatScale(profile.traits.mosaico_p) }}%)</span>
+                            </span>
                           </div>
                         </div>
 
                         <!-- Carbón -->
-                        <div class="border rounded-xl p-3 flex flex-col justify-between" :class="getDiseaseClass(profile.traits.carbon_p)">
+                        <div class="border rounded-xl p-3 flex flex-col justify-between" :class="getDiseaseClass(pctToDiseaseGrade(profile.traits.carbon_p))">
                           <span class="text-[10px] font-bold block uppercase tracking-wider">Carbón</span>
                           <div class="flex items-center justify-between mt-1">
-                            <span class="text-xs font-black">{{ getDiseaseLabel(profile.traits.carbon_p) }}</span>
-                            <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-white/40 border border-current/25"
-                              >Escala: {{ formatScale(profile.traits.carbon_p) }}</span
-                            >
+                            <span class="text-xs font-black">{{ getDiseaseLabel(pctToDiseaseGrade(profile.traits.carbon_p)) }}</span>
+                            <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-white/40 border border-current/25">
+                              Grado: {{ pctToDiseaseGrade(profile.traits.carbon_p) ?? "N/A" }}
+                              <span v-if="pctToDiseaseGrade(profile.traits.carbon_p) !== null" class="opacity-75">({{ formatScale(profile.traits.carbon_p) }}%)</span>
+                            </span>
                           </div>
                         </div>
                       </div>
@@ -506,6 +508,21 @@ const getPercentageOf = (val: any, maxVal: number) => {
   if (!val || isNaN(Number(val))) return "0%";
   const pct = Math.min((Number(val) / maxVal) * 100, 100);
   return `${pct}%`;
+};
+
+// Convierte porcentaje de incidencia de Mosaico/Carbón a Grado Cenicaña 1–9
+const pctToDiseaseGrade = (val: any): number | null => {
+  if (val === undefined || val === null || val === "" || val === "N/A" || val === "N/D" || isNaN(Number(val))) return null;
+  const v = Number(val);
+  if (v <= 2) return 1;
+  if (v <= 3) return 2;
+  if (v <= 5) return 3;
+  if (v <= 8) return 4;
+  if (v <= 11) return 5;
+  if (v <= 15) return 6;
+  if (v <= 22) return 7;
+  if (v <= 30) return 8;
+  return 9;
 };
 
 // Clases CSS semánticas para la escala de resistencia de Cenicaña (1-3: Resistente, 4-6: Intermedio, 7-9: Susceptible)

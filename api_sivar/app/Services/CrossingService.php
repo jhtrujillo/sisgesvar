@@ -763,6 +763,7 @@ class CrossingService
             ->havingRaw('count(*) > 0')
             ->whereBetween('floracion.fcha', [Carbon::yesterday(), Carbon::today()])
             ->where('floracion.estado', 0)
+            ->where('floracion.bolsa_comun', 0)
             ->get();
     }
 
