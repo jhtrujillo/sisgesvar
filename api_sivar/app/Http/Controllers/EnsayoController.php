@@ -207,13 +207,22 @@ class EnsayoController extends Controller
                 }
             }
 
-            $realPath = \Illuminate\Support\Facades\Storage::path($request->tempPath);
+            $safeRelativePath = 'temp_imports/' . basename((string) $request->tempPath);
+            $baseDir = realpath(\Illuminate\Support\Facades\Storage::path('temp_imports'));
+            $realPath = realpath(\Illuminate\Support\Facades\Storage::path($safeRelativePath));
+
+            if (!$baseDir || !$realPath || strpos($realPath, $baseDir . DIRECTORY_SEPARATOR) !== 0 || !is_file($realPath)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Ruta de archivo temporal inválida o expirada.'
+                ], 400);
+            }
 
             // Validate duplicates AFTER homologation is complete
             $dups = $this->findDuplicateEnsayos($realPath, $request->ambiente);
             if (!empty($dups)) {
                 // Cleanup temp file since we're rejecting
-                \Illuminate\Support\Facades\Storage::delete($request->tempPath);
+                \Illuminate\Support\Facades\Storage::delete($safeRelativePath);
                 
                 return response()->json([
                     'success' => false,
@@ -225,7 +234,7 @@ class EnsayoController extends Controller
             Excel::import(new EnsayoImport($request->ambiente, $request->mappings), $realPath);
 
             // Cleanup temp file
-            \Illuminate\Support\Facades\Storage::delete($request->tempPath);
+            \Illuminate\Support\Facades\Storage::delete($safeRelativePath);
 
             // Log activity audit trail
             \App\Models\Actividad::registrar(
@@ -251,11 +260,32 @@ class EnsayoController extends Controller
      */
     public function update(UpdateCellEnsayoRequest $request, Ensayo $ensayo)
     {
-        // DEBUG LOGGING to track what user passes
-        file_put_contents(base_path('storage/logs/debug_save.log'), "[" . date('Y-m-d H:i:s') . "] Request: " . json_encode($request->all()) . " Ensayo ID: " . $ensayo->id . "\n", FILE_APPEND);
+        $user = auth('api')->user();
+        if (!$user) {
+            return response()->json(['success' => false, 'message' => 'No autenticado.'], 401);
+        }
+
+        if (!in_array($user->role, ['JEFE', 'ADMIN', 'LIDER'], true)) {
+            return response()->json(['success' => false, 'message' => 'No tienes permisos para editar ensayos.'], 403);
+        }
+
+        if ($user->role === 'LIDER') {
+            $ambientesPermitidos = is_array($user->ambiente) ? $user->ambiente : [];
+            $esPropietario = (string) $ensayo->user_id === (string) $user->id_usrio;
+            $tieneAmbiente = in_array($ensayo->amb_evaluacion, $ambientesPermitidos, true)
+                || in_array($ensayo->amb_seleccion, $ambientesPermitidos, true);
+            if (!$esPropietario && !$tieneAmbiente) {
+                return response()->json(['success' => false, 'message' => 'No tienes permisos para editar ensayos de otro ambiente.'], 403);
+            }
+        }
 
         try {
-            $field = $request->field;
+            $field = (string) $request->field;
+            $editableFields = array_diff($ensayo->getFillable(), ['user_id']);
+            if (!in_array($field, $editableFields, true)) {
+                return response()->json(['success' => false, 'message' => 'Campo no permitido para edición.'], 422);
+            }
+
             // Sanitize empty inputs to NULL to prevent SQL strict typing failures (especially on Postgres numbers/dates)
             $value = ($request->value === '' || $request->value === null) ? null : $request->value;
 

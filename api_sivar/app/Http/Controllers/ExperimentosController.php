@@ -1462,39 +1462,26 @@ class ExperimentosController extends Controller
 
     public function completamenteAzar($id_dsno_enc, $localidades, $repeticiones)
     {
+        $id_dsno_enc = (int) $id_dsno_enc;
+        $localidades = (int) $localidades;
+        $repeticiones = (int) $repeticiones;
         $infoentrada = array();
         $index = 0;
 
         for ($localidad = 1; $localidad <= $localidades; $localidad++) {
-
-            // $bloques = new \stdClass();
             $repArray = array();
+            $bindings = array();
             for ($repeticion = 1; $repeticion <= $repeticiones; $repeticion++) {
-                // Repeticiones
-                $repArray[] = "SELECT id_dsno_enc, $repeticion AS rptcion, $repeticion AS block, entrda, trtmnto, tstgo, nmro_clnes FROM diseno_det WHERE (id_dsno_enc = $id_dsno_enc) AND ((tstgo = 'No') OR (tstgo = 'Si')) ";
-
-                // $bloque = DB::connection('sivar')->table('diseno_det')
-                // ->select(DB::raw("$repeticion as rptcion, $repeticion as block"), 'id_dsno_enc', 'entrda', 'trtmnto', 'tstgo', 'nmro_clnes')
-                // ->where('id_dsno_enc', $id_dsno_enc)
-                // ->where(function($q) {
-                //     $q->where('tstgo', '=', 'No')
-                //     ->orWhere('tstgo', '=', 'Si');
-                // });
-
-                // if ($repeticion == 1) {
-                //     $bloques = $bloque;
-                // } else {
-                //     $bloques = $bloque->unionAll($bloques);
-                // }
+                // Repeticiones con parámetros enlazados para evitar interpolación SQL
+                $repArray[] = "SELECT id_dsno_enc, CAST(? AS INTEGER) AS rptcion, CAST(? AS INTEGER) AS block, entrda, trtmnto, tstgo, nmro_clnes FROM diseno_det WHERE (id_dsno_enc = ?) AND ((tstgo = 'No') OR (tstgo = 'Si')) ";
+                $bindings[] = $repeticion;
+                $bindings[] = $repeticion;
+                $bindings[] = $id_dsno_enc;
             }
             $sqlRepeticiones = implode(" UNION ALL ", $repArray);
             $sqlRepeticiones = "SELECT d.id_dsno_enc, rptcion, block, d.entrda, d.trtmnto, d.tstgo, d.nmro_clnes FROM (" . $sqlRepeticiones . ") AS d ORDER BY random()";
 
-            // $registros = DB::connection('sivar')->table(DB::raw("({$bloques->toSql()}) AS s"))->select('*'); //$bloques->inRandomOrder()->get();
-            // $registros = $bloques->get();
-
-            $registros = DB::connection('sivar')->select($sqlRepeticiones);
-            // dd($registros);
+            $registros = DB::connection('sivar')->select($sqlRepeticiones, $bindings);
 
             foreach ($registros as $registro) {
                 $infoentrada[$index]['id_dsno_enc'] = $registro->id_dsno_enc;
@@ -1697,11 +1684,13 @@ class ExperimentosController extends Controller
 
     public function parcelasDivididasTestigoAleatorio($id_dsno_enc, $lcldad, $repeticiones)
     {
+        $id_dsno_enc = (int) $id_dsno_enc;
+        $lcldad = (int) $lcldad;
+        $repeticiones = (int) $repeticiones;
         $this->iniciarParcela();
-        $bloques = array();
         for ($i = 1; $i <= $repeticiones; $i++) {
             $bloque = DB::connection('sivar')->table('diseno_det')
-                ->select(DB::raw("$id_dsno_enc as id_dsno_enc, $lcldad as lcldad, $i as rptcion, $i as block"), 'entrda', 'trtmnto', 'tstgo', 'nmro_clnes')
+                ->select('entrda', 'trtmnto', 'tstgo', 'nmro_clnes')
                 ->where('id_dsno_enc', $id_dsno_enc)
                 ->where(function ($q) {
                     $q->where('tstgo', '=', 'No')
@@ -1713,10 +1702,10 @@ class ExperimentosController extends Controller
             foreach ($bloque as $registro) {
                 $saveSalida = DB::connection('sivar')->table('dissalida_det')
                     ->insert([
-                        'id_dsno_enc' => $registro->id_dsno_enc,
-                        'lcldad' => $registro->lcldad,
-                        'rptcion' => $registro->rptcion,
-                        'block' => $registro->block,
+                        'id_dsno_enc' => $id_dsno_enc,
+                        'lcldad' => $lcldad,
+                        'rptcion' => $i,
+                        'block' => $i,
                         'entrda' => $registro->entrda,
                         'trtmnto' => $registro->trtmnto,
                         'tstgo' => $registro->tstgo,

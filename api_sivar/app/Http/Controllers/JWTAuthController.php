@@ -26,14 +26,17 @@ class JWTAuthController extends Controller
      *
      * @return \Illuminate\Http\JsonResponse
      */
-    public function login()
+    public function login(Request $request)
     {
-        $credentials = request(['usuario', 'clave']);
+        $credentials = $request->validate([
+            'usuario' => 'required|string',
+            'clave' => 'required|string',
+        ]);
 
-        $cred = array(
-                'lgin' => $credentials["usuario"],
-                'clve'=> $credentials["clave"]
-            );
+        $cred = [
+            'lgin' => $credentials['usuario'],
+            'clve' => $credentials['clave'],
+        ];
             
         if (!$token = auth('api')->attempt($cred)) {
             return response()->json(['error' => 'Unauthorized'], 401);

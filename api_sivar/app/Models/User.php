@@ -58,7 +58,7 @@ class User extends Authenticatable implements JWTSubject, AuthenticatableContrac
         if ($email === 'lolopez@cenicana.org' || $email === 'jhtrujillo@cenicana.org') {
             return 'LIDER';
         }
-        return 'JEFE';
+        return 'USUARIO';
     }
 
     /**
@@ -97,7 +97,7 @@ class User extends Authenticatable implements JWTSubject, AuthenticatableContrac
      *
      * @var array
      */
-    protected $hidden = [];
+    protected $hidden = ['clve'];
 
     /**
      * The attributes that should be cast to native types.
