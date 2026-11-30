@@ -95,8 +95,8 @@
                 class="px-3 py-2 text-xs font-semibold rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white"
               >
                 <option value="all">Todos los Sexos</option>
-                <option value="Femenino">Femenino (Hembra)</option>
-                <option value="Masculino">Masculino (Macho)</option>
+                <option value="Hembra">Hembra (♀)</option>
+                <option value="Macho">Macho (♂)</option>
               </select>
             </div>
           </div>
@@ -140,12 +140,12 @@
                     <td class="px-4 py-3">
                       <div class="flex items-center gap-2">
                         <span
-                          :class="item.sxo === 'Femenino' ? 'bg-pink-100 text-pink-700 border-pink-200' : 'bg-blue-100 text-blue-700 border-blue-200'"
+                          :class="isFemaleItem(item) ? 'bg-pink-100 text-pink-700 border-pink-200' : 'bg-blue-100 text-blue-700 border-blue-200'"
                           class="px-2 py-0.5 rounded text-[10px] font-bold border"
                         >
-                          {{ item.sxo === 'Femenino' ? '♀ Hembra' : '♂ Macho' }}
+                          {{ isFemaleItem(item) ? '♀ Hembra' : '♂ Macho' }}
                         </span>
-                        <span v-if="item.polen" class="text-[10px] text-slate-400">Polen: {{ item.polen }}</span>
+                        <span v-if="item.polen !== null && item.polen !== undefined && item.polen !== ''" class="text-[10px] text-slate-400">Polen: {{ item.polen }}%</span>
                       </div>
                     </td>
                     <td class="px-4 py-3">
@@ -264,6 +264,14 @@ watch(
   }
 );
 
+const isFemaleItem = (f: any): boolean => {
+  const sxo = String(f?.sxo || "").trim();
+  if (["Hembra", "Femenino", "HD", "HF"].includes(sxo)) return true;
+  if (["Macho", "Masculino", "MD", "MF"].includes(sxo)) return false;
+  const p = Number(String(f?.polen ?? "").replace(",", "."));
+  return !isNaN(p) && f?.polen !== null && f?.polen !== "" ? p <= 20 : false;
+};
+
 const filteredFlowers = computed(() => {
   return flowersList.value.filter((f) => {
     // Texto
@@ -281,7 +289,8 @@ const filteredFlowers = computed(() => {
 
     // Sexo
     let matchSex = true;
-    if (sexFilter.value !== "all") matchSex = f.sxo === sexFilter.value;
+    if (sexFilter.value === "Hembra") matchSex = isFemaleItem(f);
+    else if (sexFilter.value === "Macho") matchSex = !isFemaleItem(f);
 
     return matchText && matchOrigin && matchSex;
   });

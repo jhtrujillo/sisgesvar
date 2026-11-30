@@ -63,11 +63,7 @@ class CrossingController extends Controller
 
             $model = $this->crossingService->crossingList($perPage, $search, $filtersJson);
 
-            if ($model->isNotEmpty()) {
-                return response()->json($model);
-            }
-
-            return response("No hay registros", 400);
+            return response()->json($model);
         } catch (\Exception $ex) {
             return response($ex->getMessage(), 500);
         }

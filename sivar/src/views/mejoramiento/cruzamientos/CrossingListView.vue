@@ -253,17 +253,31 @@
           <p class="text-[11px] text-slate-500 font-mono">Pedigree: {{ editingCrossing?.pdgree || 'N/A' }}</p>
         </div>
 
-        <div>
-          <label class="block text-xs font-bold text-slate-700 uppercase mb-1">
-            Plántulas Totales Germinadas: <span class="text-rose-500">*</span>
-          </label>
-          <input
-            type="number"
-            min="0"
-            v-model="editForm.numero_plantas_sembradas"
-            class="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs bg-white focus:ring-2 focus:ring-emerald-200 focus:border-cenicana transition-all font-mono font-bold"
-            placeholder="Ingrese el número de plántulas germinadas..."
-          />
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 uppercase mb-1">
+              Plántulas Totales (Sembradas):
+            </label>
+            <input
+              type="number"
+              min="0"
+              v-model="editForm.numero_plantas_sembradas"
+              class="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs bg-white focus:ring-2 focus:ring-emerald-200 focus:border-cenicana transition-all font-mono font-bold"
+              placeholder="Ej: 120"
+            />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 uppercase mb-1">
+              Plántulas Germinadas:
+            </label>
+            <input
+              type="number"
+              min="0"
+              v-model="editForm.numero_plantas_germinadas"
+              class="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs bg-white focus:ring-2 focus:ring-emerald-200 focus:border-cenicana transition-all font-mono font-bold"
+              placeholder="Ej: 95"
+            />
+          </div>
         </div>
 
         <div>
@@ -326,6 +340,7 @@ const editingCrossing = ref<any>(null);
 const editForm = ref({
   id_cruzamiento: null,
   numero_plantas_sembradas: 0,
+  numero_plantas_germinadas: 0,
   observaciones: ""
 });
 
@@ -333,7 +348,8 @@ const openEditModal = (crossing: any) => {
   editingCrossing.value = crossing;
   editForm.value = {
     id_cruzamiento: crossing.id_crzmnto,
-    numero_plantas_sembradas: crossing.plntlas_ttles || 0,
+    numero_plantas_sembradas: crossing.plntlas_ttles ?? 0,
+    numero_plantas_germinadas: crossing.plntlas_grmndas ?? 0,
     observaciones: crossing.obsrvcnes || ""
   };
   isEditModalOpen.value = true;
@@ -344,8 +360,8 @@ const saveEditCruzamiento = async () => {
   isSaving.value = true;
 
   try {
-    const res: any = await api.post(urls.API_URL + "crossing/modify", editForm.value, true);
-    toast.success("Plántulas germinadas actualizadas con éxito");
+    await api.post(urls.API_URL + "crossing/modify", editForm.value, true);
+    toast.success("Cruzamiento actualizado con éxito");
     isEditModalOpen.value = false;
     await CrossingsListsStore.getCrossings();
   } catch (error: any) {
