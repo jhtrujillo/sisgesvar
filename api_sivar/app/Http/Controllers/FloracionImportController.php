@@ -670,6 +670,8 @@ class FloracionImportController extends Controller
         $inserts = [];
         $now = Carbon::now();
 
+        DB::connection('sivar')->beginTransaction();
+        try {
         for ($i = 1; $i < count($rows); $i++) {
             $row = $rows[$i];
 
@@ -680,10 +682,12 @@ class FloracionImportController extends Controller
                 continue;
             }
 
-            $excelVivero = $colIndex['vivero'] !== false && isset($row[$colIndex['vivero']]) ? trim($row[$colIndex['vivero']]) : null;
+            $viveroIdx = $colIndex['vivero'] ?? false;
+            $proyectoIdx = $colIndex['proyecto'] ?? false;
+            $excelVivero = $viveroIdx !== false && isset($row[$viveroIdx]) ? trim($row[$viveroIdx]) : null;
             $excelParcela = trim($row[$parcelaIdx]);
             $excelVariedad = trim($row[$variedadIdx]);
-            $excelProyecto = $colIndex['proyecto'] !== false && isset($row[$colIndex['proyecto']]) ? trim($row[$colIndex['proyecto']]) : null;
+            $excelProyecto = $proyectoIdx !== false && isset($row[$proyectoIdx]) ? trim($row[$proyectoIdx]) : null;
 
             $targetViveroId = null;
             if (!empty($viverosMapping) && $excelVivero) {
@@ -727,8 +731,8 @@ class FloracionImportController extends Controller
                         'proyecto_id' => $vivero->proyecto_id,
                         'updated_at' => now()
                     ]);
-                $vData['parcelas'][$excelParcela]['variedad_id'] = $assignedVarId;
-                $pRecord = $vData['parcelas'][$excelParcela];
+                $viverosCache[$targetViveroId]['parcelas'][$excelParcela]['variedad_id'] = $assignedVarId;
+                $pRecord = $viverosCache[$targetViveroId]['parcelas'][$excelParcela];
             }
 
             $plotIdOrigen = $pRecord ? $pRecord['id_plot_origen'] : ($vivero->identificador_unico . '-' . $excelParcela);
@@ -742,10 +746,15 @@ class FloracionImportController extends Controller
                 $caracterId = $validCaracteresMap[strtolower(trim($excelProyecto))];
             }
 
-            $sexo = $colIndex['sexo'] !== false && isset($row[$colIndex['sexo']]) ? trim($row[$colIndex['sexo']]) : null;
-            $polen = $colIndex['polen'] !== false && isset($row[$colIndex['polen']]) ? trim($row[$colIndex['polen']]) : null;
-            $floracionTipo = $colIndex['floracion'] !== false && isset($row[$colIndex['floracion']]) ? trim($row[$colIndex['floracion']]) : null;
-            $fecha = $colIndex['fecha'] !== false && isset($row[$colIndex['fecha']]) ? trim($row[$colIndex['fecha']]) : null;
+            $sexoIdx = $colIndex['sexo'] ?? false;
+            $polenIdx = $colIndex['polen'] ?? false;
+            $floracionIdx = $colIndex['floracion'] ?? false;
+            $fechaIdx = $colIndex['fecha'] ?? false;
+
+            $sexo = $sexoIdx !== false && isset($row[$sexoIdx]) ? trim($row[$sexoIdx]) : null;
+            $polen = $polenIdx !== false && isset($row[$polenIdx]) ? trim($row[$polenIdx]) : null;
+            $floracionTipo = $floracionIdx !== false && isset($row[$floracionIdx]) ? trim($row[$floracionIdx]) : null;
+            $fecha = $fechaIdx !== false && isset($row[$fechaIdx]) ? trim($row[$fechaIdx]) : null;
 
             $mappedSexo = null;
             $sexoUpper = strtoupper((string)$sexo);
@@ -759,23 +768,27 @@ class FloracionImportController extends Controller
                 $mappedSexo = $polenNum > 20 ? 'Macho' : 'Hembra';
             }
 
-            if (is_numeric($fecha)) {
+            if ($fecha !== null && $fecha !== '' && is_numeric($fecha)) {
                 $fechaParsed = ExcelDate::excelToDateTimeObject($fecha)->format('Y-m-d');
-            } else {
+            } elseif ($fecha !== null && $fecha !== '') {
                 try {
                     $fechaParsed = Carbon::parse(str_replace('/', '-', $fecha))->format('Y-m-d');
                 } catch (\Exception $e) {
                     $fechaParsed = $now->format('Y-m-d');
                 }
+            } else {
+                $fechaParsed = $now->format('Y-m-d');
             }
 
-            // Saltar si es duplicado en memoria
+            // Saltar si es duplicado en BD o dentro del mismo archivo Excel
             $dupKey = $targetViveroId . '_' . $excelParcela . '_' . strtolower($excelVariedad) . '_' . $fechaParsed;
             if (isset($existingDuplicates[$dupKey])) {
                 continue;
             }
+            $existingDuplicates[$dupKey] = true;
 
-            $floresCantStr = $colIndex['flores'] !== false && isset($row[$colIndex['flores']]) ? trim($row[$colIndex['flores']]) : '1';
+            $floresIdx = $colIndex['flores'] ?? false;
+            $floresCantStr = $floresIdx !== false && isset($row[$floresIdx]) ? trim($row[$floresIdx]) : '1';
             $floresCant = is_numeric($floresCantStr) && (int)$floresCantStr > 0 ? (int)$floresCantStr : 1;
 
             for ($k = 0; $k < $floresCant; $k++) {
@@ -807,6 +820,14 @@ class FloracionImportController extends Controller
             }
         }
 
+        DB::connection('sivar')->commit();
         return response()->json(['success' => true, 'count' => count($inserts)]);
+        } catch (\Throwable $e) {
+            if (DB::connection('sivar')->transactionLevel() > 0) {
+                DB::connection('sivar')->rollBack();
+            }
+            \Log::error('Error en executeImport floracion: ' . $e->getMessage());
+            return response()->json(['success' => false, 'message' => 'Error durante la importación de floración.'], 500);
+        }
     }
 }

@@ -424,8 +424,10 @@
 
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue';
+import axios from 'axios';
 import api from '@/services/api';
 import urls from '@/services/urls';
+import { useUserStore } from '@/stores/user';
 import { useToast } from 'vue-toastification';
 import * as ExcelJS from 'exceljs';
 import _ from 'lodash';
@@ -453,7 +455,15 @@ const downloadFromGoogleSheets = async () => {
   if (!googleSheetsUrl.value) return;
   isDownloadingSheet.value = true;
   try {
-    const response = await api.post('/siembra-campo/floracion/download-sheets', { url: googleSheetsUrl.value }, { responseType: 'blob' });
+    const userStore = useUserStore();
+    const response = await axios.post(
+      `${urls.API_URL}siembra-campo/floracion/download-sheets`,
+      { url: googleSheetsUrl.value },
+      {
+        responseType: 'blob',
+        headers: userStore.token ? { Authorization: `Bearer ${userStore.token}` } : {}
+      }
+    );
     const downloadedFile = new File([response.data], "google_sheets_import.xlsx", { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
     file.value = downloadedFile;
 

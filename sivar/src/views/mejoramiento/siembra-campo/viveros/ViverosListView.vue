@@ -560,6 +560,8 @@
 import { ref, onMounted, computed, watch } from "vue";
 import { useRouter } from "vue-router";
 import viverosServices from "@/services/viveros.services";
+import api from "@/services/api";
+import urls from "@/services/urls";
 import dayjs from "dayjs";
 import { useToast } from "vue-toastification";
 import ViveroTreeComponent from "@/components/viveros/ViveroTreeComponent.vue";
@@ -851,7 +853,7 @@ const confirmarCosecha = async (vivero: any) => {
     isDanger: true,
     onConfirm: async () => {
       try {
-        await api.post(`/siembra-campo/viveros/${vivero.id}/marcar-cosechado`, {});
+        await api.post(`${urls.API_VIVEROS}/${vivero.id}/marcar-cosechado`, {}, true);
         toast.success("Vivero marcado como cosechado correctamente.");
         await loadViveros();
       } catch (error) {

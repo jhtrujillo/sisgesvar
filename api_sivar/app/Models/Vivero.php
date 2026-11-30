@@ -36,7 +36,8 @@ class Vivero extends Model
         'estado',
         'lote_id',
         'consecutivo_vivero_ingenio',
-        'total_parcelas'
+        'total_parcelas',
+        'parcela_inicio'
     ];
 
     protected $casts = [

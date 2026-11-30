@@ -356,6 +356,7 @@ interface ViveroConfig {
   id: number;
   parcelas: number;
   nombre: string;
+  inicio: number;
 }
 const viverosConfig = ref<ViveroConfig[]>([]);
 
@@ -374,7 +375,8 @@ const syncParcelasPorVivero = async () => {
         viverosConfig.value.push({
           id: id,
           parcelas: form.value.total_parcelas_vivero ?? 0,
-          nombre: ""
+          nombre: "",
+          inicio: 1
         });
       });
     } catch(e) {
@@ -483,9 +485,7 @@ const openAddModal = async () => {
     capacidad_maxima: 5,
     total_parcelas_vivero: 0,
     hacienda_codigo: selectedHacienda.value,
-    fecha_siembra: selectedYear.value === new Date().getFullYear().toString() 
-      ? new Date().toISOString().split('T')[0] 
-      : `${selectedYear.value}-01-01`,
+    anio_creacion: parseInt(selectedYear.value) || new Date().getFullYear(),
     parcelas_por_vivero: {},
     nombres_por_vivero: {}
   };

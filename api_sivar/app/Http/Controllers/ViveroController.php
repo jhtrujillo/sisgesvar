@@ -120,7 +120,7 @@ class ViveroController extends Controller
                 $activeCount = Vivero::where('lote_id', $lote->id)
                     ->whereNotNull('proyecto_id')
                     ->whereYear('fecha_siembra', $yearReq)
-                    ->where('id', '!=', $preCreatedId)
+                    ->when($preCreatedId, fn($q) => $q->where('id', '!=', $preCreatedId))
                     ->count();
 
                 if ($activeCount >= $lote->capacidad_maxima) {
@@ -345,7 +345,7 @@ class ViveroController extends Controller
             }
 
             $originalIdent = $vivero->getOriginal('identificador_unico');
-            $vivero->fill($request->except('identificador_unico'));
+            $vivero->fill($request->only(array_diff($vivero->getFillable(), ['identificador_unico'])));
 
             if ($vivero->origen_parcela && is_numeric($vivero->origen_parcela) && !$vivero->origen_vivero_id) {
                 $vivero->origen_parcela = $this->viveroService->formatIdViveroOrigen($vivero);
@@ -602,7 +602,7 @@ class ViveroController extends Controller
             }
             */
 
-            if ($vivero->lote_id) {
+            if ($vivero->lote_id && $vivero->lote) {
                 // It is a slot within a lote, so we just clear its sowing fields to reset it to an empty slot!
                 $lote = $vivero->lote;
                 $ingenio = $lote->ingenio_codigo ?: '00';
@@ -837,8 +837,7 @@ class ViveroController extends Controller
 
     public function getNextConsecutivosGlobal(Request $request)
     {
-        $count = (int) $request->query('count', 1);
-        if ($count < 1) $count = 1;
+        $count = max(1, min((int) $request->query('count', 1), 200));
 
         // Fetch all used consecutivos across active viveros
         $usedIds = Vivero::withTrashed()

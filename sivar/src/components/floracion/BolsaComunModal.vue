@@ -70,7 +70,7 @@
                         <span class="block truncate" :class="{ 'font-medium': selected, 'font-normal': !selected }">
                           {{ opt.label }}
                         </span>
-                        <span v-if="selected" class="absolute inset-y-0 left-0 flex items-center pl-3" :class="{ 'text-emerald-600': active, 'text-emerald-600': !active }">
+                        <span v-if="selected" class="absolute inset-y-0 left-0 flex items-center pl-3 text-emerald-600">
                           <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" /></svg>
                         </span>
                       </li>
@@ -115,7 +115,7 @@
                         <span class="block truncate" :class="{ 'font-medium': selected, 'font-normal': !selected }">
                           {{ opt.label }}
                         </span>
-                        <span v-if="selected" class="absolute inset-y-0 left-0 flex items-center pl-3" :class="{ 'text-emerald-600': active, 'text-emerald-600': !active }">
+                        <span v-if="selected" class="absolute inset-y-0 left-0 flex items-center pl-3 text-emerald-600">
                           <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" /></svg>
                         </span>
                       </li>
@@ -160,7 +160,7 @@
                         <span class="block truncate" :class="{ 'font-medium': selected, 'font-normal': !selected }">
                           {{ opt.label }} ({{ opt.disponibles }} disponibles)
                         </span>
-                        <span v-if="selected" class="absolute inset-y-0 left-0 flex items-center pl-3" :class="{ 'text-emerald-600': active, 'text-emerald-600': !active }">
+                        <span v-if="selected" class="absolute inset-y-0 left-0 flex items-center pl-3 text-emerald-600">
                           <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" /></svg>
                         </span>
                       </li>

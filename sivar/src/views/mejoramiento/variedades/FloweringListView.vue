@@ -351,6 +351,7 @@ const isBolsaComunModalOpen = ref(false);
 
 const handleBolsaSuccess = () => {
   floweringListsStore.getFlowering(verHistorico.value);
+  loadBolsaComunFlores();
 };
 
 // State Módulo Bolsa Común
