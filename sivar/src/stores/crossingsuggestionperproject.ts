@@ -30,8 +30,13 @@ export const useSuggestionCrossingPerProjectStore = defineStore("sueggestionCros
     return null;
   };
 
+  const setSuggestionCrossingsData = (data: any) => {
+    suggestionCrossingsPerProjectFilter.value = data;
+  };
+
   return {
     suggestionCrossingsPerProjectFilter,
-    getSuggestionCrossingPerProjectList
+    getSuggestionCrossingPerProjectList,
+    setSuggestionCrossingsData
   };
 });

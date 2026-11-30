@@ -760,7 +760,7 @@ const router = useRouter();
 const selectedVariety = ref("");
 const selectedMegaAmbiente = ref("");
 const selectedCdCntble = ref("");
-const ocultarInviables = ref(false); // Vista compacta limpia por defecto
+const ocultarInviables = ref(true); // Vista compacta limpia por defecto (Madres en filas x Padres en columnas)
 const isLoading = ref(false);
 const showICHelp = ref(false);
 const tipoMapaCalor = ref("");
@@ -913,7 +913,10 @@ watch([selectedMegaAmbiente, selectedCdCntble, selectedVariety], async ([newMega
             if (car && car.varA && car.varB) {
               const match = draftMap.get(`${car.varA.trim()}|${car.varB.trim()}`);
               if (match) {
-                car.viabilidad = match.viabilidad;
+                const sexConflict = car.causa_veto && car.causa_veto.includes("Incompatibilidad de sexo") && !match.emasculado;
+                if (!sexConflict) {
+                  car.viabilidad = match.viabilidad;
+                }
               }
             }
           });

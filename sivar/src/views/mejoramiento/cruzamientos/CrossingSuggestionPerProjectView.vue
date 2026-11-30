@@ -403,9 +403,9 @@
           </div>
         </div>
 
-        <!-- Alerta si no hay ningún cruce viable en modo limpio -->
+        <!-- Alerta si no hay ningún cruce viable en modo limpio (solo aplica a cuadrícula) -->
         <div
-          v-if="ocultarInviables && viabilidadesMatriz.length > 0 && !hasAnyViableCrossing"
+          v-if="vistaActual === 'cuadricula' && ocultarInviables && viabilidadesMatriz.length > 0 && !hasAnyViableCrossing"
           class="flex flex-col items-center justify-center py-10 text-center text-slate-400 space-y-2 bg-slate-50/50 rounded-xl border border-slate-100"
         >
           <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 text-slate-350" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -1646,7 +1646,7 @@ async function loadSuggestionCrossings() {
       }
 
       if (!rawData) {
-        SuggestionCrossingPerProjectStore.suggestionCrossingsPerProjectFilter = [] as any;
+        SuggestionCrossingPerProjectStore.setSuggestionCrossingsData([] as any);
         return;
       }
 
@@ -1721,7 +1721,8 @@ async function loadSuggestionCrossings() {
             if (car && car.varA && car.varB) {
               const match = draftMap.get(`${car.varA.trim()}|${car.varB.trim()}`);
               if (match) {
-                car.viabilidad = match.viabilidad;
+                const sexConflict = !car.original_viabilidad && (Number(car.polen) > 20 || Number(car.polen2) <= 20) && !match.emasculado;
+                car.viabilidad = sexConflict ? false : match.viabilidad;
                 if (!car.viabilidad) {
                   car.flores_madre = 0;
                   car.flores_padre = 0;
@@ -1740,7 +1741,7 @@ async function loadSuggestionCrossings() {
 
       // 3. Asignar de una sola vez al store reactivo ya procesado
       pendingRawFilterData = null;
-      SuggestionCrossingPerProjectStore.suggestionCrossingsPerProjectFilter = rawData;
+      SuggestionCrossingPerProjectStore.setSuggestionCrossingsData(rawData);
     } catch (error) {
       pendingRawFilterData = null;
       console.error("Error al cargar cruzamientos por proyecto:", error);

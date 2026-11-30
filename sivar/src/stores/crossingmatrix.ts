@@ -26,8 +26,5 @@ export const useMatrixCrossingStore = defineStore(
       getMatrixCrossingList,
       cruzamientosSeleccionados
     };
-  },
-  {
-    persist: true
   }
 );

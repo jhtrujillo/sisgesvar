@@ -748,9 +748,16 @@ class FloracionImportController extends Controller
             $fecha = $colIndex['fecha'] !== false && isset($row[$colIndex['fecha']]) ? trim($row[$colIndex['fecha']]) : null;
 
             $mappedSexo = null;
-            if (stripos($sexo, 'macho') !== false || strtoupper($sexo) === 'M') $mappedSexo = 'Macho';
-            else if (stripos($sexo, 'hembra') !== false || strtoupper($sexo) === 'H') $mappedSexo = 'Hembra';
-            else $mappedSexo = $sexo;
+            $sexoUpper = strtoupper((string)$sexo);
+            if ($sexo !== null && (stripos($sexo, 'macho') !== false || in_array($sexoUpper, ['M', 'MD', 'MF'], true))) {
+                $mappedSexo = in_array($sexoUpper, ['MD', 'MF'], true) ? $sexoUpper : 'Macho';
+            } elseif ($sexo !== null && (stripos($sexo, 'hembra') !== false || in_array($sexoUpper, ['H', 'HD', 'HF'], true))) {
+                $mappedSexo = in_array($sexoUpper, ['HD', 'HF'], true) ? $sexoUpper : 'Hembra';
+            } else {
+                // Regla biológica SIVAR: si no viene sexo explícito válido, inferir por % de polen (<= 20% Hembra, > 20% Macho)
+                $polenNum = is_numeric($polen) ? (float)$polen : 0;
+                $mappedSexo = $polenNum > 20 ? 'Macho' : 'Hembra';
+            }
 
             if (is_numeric($fecha)) {
                 $fechaParsed = ExcelDate::excelToDateTimeObject($fecha)->format('Y-m-d');
