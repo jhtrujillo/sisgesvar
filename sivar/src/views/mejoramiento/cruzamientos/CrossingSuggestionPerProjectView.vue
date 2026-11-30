@@ -472,7 +472,7 @@
               "
             >
               <!-- VISTA CUADRÍCULA -->
-              <div v-show="vistaActual === 'cuadricula'">
+              <div v-if="vistaActual === 'cuadricula'">
                 <table v-if="!isOptimizing" ref="matrizTable" class="table-auto w-full divide-y divide-slate-150 bg-white rounded-lg">
                   <thead class="bg-slate-50">
                     <tr>
@@ -522,7 +522,7 @@
                   </thead>
                   <tbody class="divide-y divide-slate-100 bg-white">
                     <!-- Envoltura <template> para evaluar v-if en el scope correcto de Vue 3 -->
-                    <template v-for="(viabilidadRow, indexRow) in viabilidadesMatriz || []" :key="indexRow">
+                    <template v-for="(viabilidadRow, indexRow) in viabilidadesMatrizPaginada || []" :key="indexRow">
                       <tr
                         v-if="(!ocultarInviables || isRowViable(viabilidadRow)) && (Number(viabilidadRow[0]?.polen) <= 20 || isRowViable(viabilidadRow) || permitirPolicruzamientos)"
                         class="hover:bg-slate-50/40 transition-colors"
@@ -642,6 +642,29 @@
                     </template>
                   </tbody>
                 </table>
+                <!-- Barra de Paginación para Cuadrícula -->
+                <div v-if="totalPaginasCuadricula > 1" class="flex items-center justify-between p-3 bg-slate-50 border-t border-slate-200 text-xs">
+                  <span class="text-slate-600 font-semibold">
+                    Mostrando madres {{ (paginaCuadricula - 1) * madresPorPagina + 1 }} a {{ Math.min(paginaCuadricula * madresPorPagina, viabilidadesMatriz.length) }} de {{ viabilidadesMatriz.length }}
+                  </span>
+                  <div class="flex items-center space-x-2">
+                    <button 
+                      @click="paginaCuadricula--" 
+                      :disabled="paginaCuadricula <= 1"
+                      class="px-2.5 py-1 rounded border bg-white text-slate-700 font-bold disabled:opacity-40 cursor-pointer"
+                    >
+                      Anterior
+                    </button>
+                    <span class="font-bold text-slate-700">Página {{ paginaCuadricula }} de {{ totalPaginasCuadricula }}</span>
+                    <button 
+                      @click="paginaCuadricula++" 
+                      :disabled="paginaCuadricula >= totalPaginasCuadricula"
+                      class="px-2.5 py-1 rounded border bg-white text-slate-700 font-bold disabled:opacity-40 cursor-pointer"
+                    >
+                      Siguiente
+                    </button>
+                  </div>
+                </div>
               </div>
 
               <!-- VISTA ASISTENTE (MAESTRO-DETALLE) -->
@@ -1456,15 +1479,38 @@ const isExpanded = ref(false); // Ref para modo pantalla completa
 const isDragDropView = ref(false); // Ref para alternar a Drag & Drop
 
 // --- NUEVA VISTA MAESTRO-DETALLE ---
-const vistaActual = ref<"cuadricula" | "asistente" | "asistente-pro">("cuadricula");
+const vistaActual = ref<"cuadricula" | "asistente" | "asistente-pro">("asistente");
 const selectedFemaleRow = ref<any>(null);
 const assistantOcultarRiesgos = ref(true);
+
+// Paginación para vista cuadrícula (evita congelamiento con cientos de variedades)
+const paginaCuadricula = ref(1);
+const madresPorPagina = ref(20);
+
+const totalPaginasCuadricula = computed(() => {
+  const rows = viabilidadesMatriz.value || [];
+  return Math.ceil(rows.length / madresPorPagina.value) || 1;
+});
+
+const viabilidadesMatrizPaginada = computed(() => {
+  const rows = viabilidadesMatriz.value || [];
+  if (rows.length <= madresPorPagina.value) return rows;
+  const start = (paginaCuadricula.value - 1) * madresPorPagina.value;
+  return rows.slice(start, start + madresPorPagina.value);
+});
 
 const assistantFemales = computed(() => {
   return (viabilidadesMatriz.value || []).filter((row: any) => {
     return row && row.length > 0 && Number(row[0]?.polen) <= 20 && row[0]?.varA !== selectedVariety.value;
   });
 });
+
+// Auto-seleccionar la primera madre disponible al cargar el asistente
+watch(assistantFemales, (females) => {
+  if (!selectedFemaleRow.value && females && females.length > 0) {
+    selectedFemaleRow.value = females[0];
+  }
+}, { immediate: true });
 
 const assistantSortedMales = computed(() => {
   if (!selectedFemaleRow.value) return [];
