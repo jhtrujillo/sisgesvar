@@ -717,11 +717,11 @@
                   <span class="w-2 h-2 rounded-full bg-white mr-2"></span>
                   Madres (Hembras)
                 </h3>
-                <span class="text-xs bg-emerald-800 px-2 py-0.5 rounded-full font-medium">{{ madresUnicas.length }}</span>
+                <span class="text-xs bg-emerald-800 px-2 py-0.5 rounded-full font-medium">{{ madresUnicas?.length || 0 }}</span>
               </div>
               <div class="flex-1 overflow-y-auto p-3 space-y-3 custom-scrollbar">
                 <div
-                  v-for="madre in madresUnicas"
+                  v-for="madre in (madresUnicas || [])"
                   :key="madre.variedad"
                   draggable="true"
                   @dragstart="handleDragStart($event, madre, 'madre')"
@@ -1428,6 +1428,14 @@ const toast = useToast();
 const selectedCdCntble = ref(localStorage.getItem("selectedCdCntble") || "");
 const selectedMegaAmbiente = ref(localStorage.getItem("selectedMegaAmbiente") || "");
 
+/**
+ * Matriz de viabilidades base inicializada en la parte superior del setup
+ * para evitar ReferenceErrors en helpers y watchers dependientes.
+ */
+const viabilidadesMatriz = computed(() => {
+  return SuggestionCrossingPerProjectStore.suggestionCrossingsPerProjectFilter?.viabilidades || [];
+});
+
 const autofecundacionesSeleccionadas = ref<Set<string>>(new Set());
 const selectedVariety = ref(localStorage.getItem("selectedVariety") || "");
 const selectedIdProject = ref(localStorage.getItem("selectedIdProject") || "");
@@ -1764,16 +1772,6 @@ const floresSeleccionadas = computed(() => {
     cantidad: flor.numero,
     polen: flor.polen || 0
   }));
-});
-
-/**
- * Modificación realizada por: Jhon Henry Trujillo PhD
- * Fecha: 2026-05-16
- * Propósito: Reestructurar la obtención de la matriz de viabilidades eliminando la
- * lógica defectuosa de anidamiento 3D que rompía la vista de la tabla y causaba problemas de interfaz.
- */
-const viabilidadesMatriz = computed(() => {
-  return SuggestionCrossingPerProjectStore.suggestionCrossingsPerProjectFilter?.viabilidades || [];
 });
 
 // Helper para verificar si un índice de columna (Padre) tiene al menos un cruce viable
