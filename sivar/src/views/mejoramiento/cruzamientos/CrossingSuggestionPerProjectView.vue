@@ -707,7 +707,7 @@
 
           <!-- VISTA DRAG & DROP -->
           <div
-            v-show="isDragDropView"
+            v-if="isDragDropView"
             class="w-full bg-white border border-slate-200 rounded-xl flex shadow-sm min-h-[600px] max-h-[80vh] overflow-hidden select-none"
           >
             <!-- PANEL IZQUIERDO: MADRES -->
@@ -1513,6 +1513,27 @@ const assistantFemales = computed(() => {
   });
 });
 
+// Variables de Estado para Drag & Drop y Cálculos
+const activeDragType = ref<"madre" | "padre" | null>(null);
+const activeDragItem = ref<any>(null);
+const pendingMother = ref<any>(null);
+const pendingFather = ref<any>(null);
+const tipoMapaCalor = ref("dg"); // Vista con mapa de calor por defecto
+let pendingRawFilterData: any = null;
+
+const {
+  buildDistanciasCache,
+  resetDistanciasCache,
+  getDistancia,
+  getIndiceCombinado,
+  isDarkBackground,
+  getHeatmapClass,
+  getRowVm
+} = useCrossingCalculations(
+  tipoMapaCalor,
+  () => pendingRawFilterData?.distancias || SuggestionCrossingPerProjectStore.suggestionCrossingsPerProjectFilter?.distancias
+);
+
 // Auto-seleccionar la primera madre disponible al cargar el asistente
 watch(assistantFemales, (females) => {
   if (!selectedFemaleRow.value && females && females.length > 0) {
@@ -1551,26 +1572,6 @@ const assistantSortedMales = computed(() => {
   return males;
 });
 // -----------------------------------
-
-// Variables de Estado para Drag & Drop
-const activeDragType = ref<"madre" | "padre" | null>(null);
-const activeDragItem = ref<any>(null);
-const pendingMother = ref<any>(null);
-const pendingFather = ref<any>(null);
-const tipoMapaCalor = ref("dg"); // Vista con mapa de calor por defecto
-
-const {
-  buildDistanciasCache,
-  resetDistanciasCache,
-  getDistancia,
-  getIndiceCombinado,
-  isDarkBackground,
-  getHeatmapClass,
-  getRowVm
-} = useCrossingCalculations(
-  tipoMapaCalor,
-  () => SuggestionCrossingPerProjectStore.suggestionCrossingsPerProjectFilter?.distancias
-);
 
 // Estados para el Drawer de variedades
 const isDrawerOpen = ref(false);
@@ -1627,89 +1628,99 @@ async function loadSuggestionCrossings() {
 
   if ((selectedMegaAmbiente.value || selectedCdCntble.value || activeProj) && activeVariety) {
     isLoading.value = true;
+    selectedFemaleRow.value = null;
     try {
       const caracterFiltro = localStorage.getItem("filtroCaracterIndividual");
-      await SuggestionCrossingPerProjectStore.getSuggestionCrossingPerProjectList(
+      // 0. Obtener datos planos SIN disparar reactividad aún sobre las 22,801 celdas
+      const rawData = await SuggestionCrossingPerProjectStore.getSuggestionCrossingPerProjectList(
         activeIdProj,
         activeProj,
         activeVariety,
         activeAmb,
-        caracterFiltro
+        caracterFiltro,
+        false
       );
 
       if (!ParametizeWeightedStore.parametizeWeightedCrossingFilter || !ParametizeWeightedStore.parametizeWeightedCrossingFilter.ponderados) {
         await ParametizeWeightedStore.getParametizeWeightedCrossingList(activeProj, activeAmb);
       }
-      
-      // Invalidar caché de distancias para forzar reconstrucción con los nuevos datos
+
+      if (!rawData) {
+        SuggestionCrossingPerProjectStore.suggestionCrossingsPerProjectFilter = [] as any;
+        return;
+      }
+
+      pendingRawFilterData = rawData;
+      (window as any).__varietyDataCache = null;
       resetDistanciasCache();
-      
-      // Respaldar viabilidad biológica pura dictaminada por el servidor
-      const rowsToBackup = viabilidadesMatriz.value || [];
-      rowsToBackup.forEach((row: any) => {
-        row.forEach((car: any) => {
+
+      const rowsToProcess = rawData.viabilidades || [];
+
+      // Respaldar viabilidad biológica pura dictaminada por el servidor en plano (sin Proxy)
+      for (let r = 0; r < rowsToProcess.length; r++) {
+        const row = rowsToProcess[r];
+        if (!row) continue;
+        for (let c = 0; c < row.length; c++) {
+          const car = row[c];
           if (car && car.original_viabilidad === undefined) {
             car.original_viabilidad = car.viabilidad;
           }
-        });
-      });
-
-      // Activar autofecundación por defecto para todos los machos (columnas)
-      // DESACTIVADO POR DEFECTO A PETICIÓN DEL USUARIO
-      /*
-      if (viabilidadesMatriz.value && viabilidadesMatriz.value.length > 0) {
-        viabilidadesMatriz.value[0].forEach((cell: any) => {
-          if (cell && cell.varB && Number(cell.polen2) > 20) {
-            autofecundacionesSeleccionadas.value.add(cell.varB);
-          }
-        });
+        }
       }
-      */
 
-
-      // 1. Restaurar EMASCULADAS primero para moverlas de columna a fila
+      // 1. Restaurar EMASCULADAS primero sobre datos planos
       const storedEmasc = localStorage.getItem(emasculadasKey.value);
       if (storedEmasc) {
-        const emascSet = new Set(JSON.parse(storedEmasc));
-        const rawFlores = SuggestionCrossingPerProjectStore.suggestionCrossingsPerProjectFilter?.flores || [];
-        rawFlores.forEach((flor: any) => {
-          if (emascSet.has(flor.vrdad)) {
+        const emascSet = new Set<string>(JSON.parse(storedEmasc));
+        const rawFlores = rawData.flores || [];
+        for (let i = 0; i < rawFlores.length; i++) {
+          const flor = rawFlores[i];
+          if (flor && emascSet.has(flor.vrdad)) {
             flor.polen = 0;
-            flor.sxo = 'Hembra';
+            flor.sxo = "Hembra";
           }
-        });
-        
-        const rows = viabilidadesMatriz.value || [];
-        rows.forEach((row: any) => {
-          row.forEach((car: any) => {
+        }
+
+        for (let r = 0; r < rowsToProcess.length; r++) {
+          const row = rowsToProcess[r];
+          if (!row) continue;
+          for (let c = 0; c < row.length; c++) {
+            const car = row[c];
             if (car && car.varA && car.varB) {
               if (emascSet.has(car.varA)) {
                 car.polen = 0;
-                car.sxo = 'Hembra';
+                car.sxo = "Hembra";
               }
               if (emascSet.has(car.varB)) {
                 car.polen2 = 0;
-                car.sxo2 = 'Hembra';
+                car.sxo2 = "Hembra";
               }
             }
-          });
-        });
+          }
+        }
       }
 
-      // Restaurar borrador de cruzamientos si existe
+      // 2. Restaurar borrador usando Map O(1) (de ~520M comparaciones a < 2ms) o auto-optimizar en plano
       const storedDraft = localStorage.getItem(draftKey.value);
       if (storedDraft) {
         const savedState = JSON.parse(storedDraft);
-        const rows = viabilidadesMatriz.value || [];
-        rows.forEach((row: any) => {
-          row.forEach((car: any) => {
+        const draftMap = new Map<string, any>();
+        if (Array.isArray(savedState)) {
+          for (let i = 0; i < savedState.length; i++) {
+            const d = savedState[i];
+            if (d && d.varA && d.varB) {
+              draftMap.set(`${d.varA.trim()}|${d.varB.trim()}`, d);
+            }
+          }
+        }
+        for (let r = 0; r < rowsToProcess.length; r++) {
+          const row = rowsToProcess[r];
+          if (!row) continue;
+          for (let c = 0; c < row.length; c++) {
+            const car = row[c];
             if (car && car.varA && car.varB) {
-
-              const match = savedState.find((d: any) => d.varA === car.varA.trim() && d.varB === car.varB.trim());
+              const match = draftMap.get(`${car.varA.trim()}|${car.varB.trim()}`);
               if (match) {
-                if (car.varA === "CP 67-412" && car.varB === "CP 80-1827") {
-                  console.log("🔥 ENCONTRÓ EN DRAFT CP 67-412 x CP 80-1827:", match.viabilidad);
-                }
                 car.viabilidad = match.viabilidad;
                 if (!car.viabilidad) {
                   car.flores_madre = 0;
@@ -1718,21 +1729,20 @@ async function loadSuggestionCrossings() {
                   car.flores_madre = car.flores_madre || 1;
                   car.flores_padre = car.flores_padre || 1;
                 }
-              } else {
-                if (car.varA === "CP 67-412" && car.varB === "CP 80-1827") {
-                  console.log("❌ NO ESTÁ EN DRAFT CP 67-412 x CP 80-1827!");
-                }
               }
-
             }
-          });
-        });
+          }
+        }
       } else {
-
-        // Si no hay borrador, optimizar automáticamente por defecto para no desbordar el inventario
-        await autoOptimizarFlores(true);
+        // Optimizar sobre objetos planos antes de entregarlos a Vue
+        await autoOptimizarFlores(true, rawData);
       }
+
+      // 3. Asignar de una sola vez al store reactivo ya procesado
+      pendingRawFilterData = null;
+      SuggestionCrossingPerProjectStore.suggestionCrossingsPerProjectFilter = rawData;
     } catch (error) {
+      pendingRawFilterData = null;
       console.error("Error al cargar cruzamientos por proyecto:", error);
     } finally {
       isLoading.value = false;
@@ -1774,10 +1784,27 @@ const floresSeleccionadas = computed(() => {
   }));
 });
 
-// Helper para verificar si un índice de columna (Padre) tiene al menos un cruce viable
-const isColumnViable = (indexCol: number) => {
+// Mapa O(1) de columnas viables precalculado en una sola pasada
+const viableColumnsFlags = computed<boolean[]>(() => {
   const rows = viabilidadesMatriz.value || [];
-  return rows.some((row: any) => row[indexCol]?.viabilidad);
+  if (rows.length === 0) return [];
+  const colCount = rows[0]?.length || 0;
+  const flags = new Array<boolean>(colCount).fill(false);
+  for (let r = 0; r < rows.length; r++) {
+    const row = rows[r];
+    if (!row) continue;
+    for (let c = 0; c < colCount; c++) {
+      if (!flags[c] && row[c]?.viabilidad) {
+        flags[c] = true;
+      }
+    }
+  }
+  return flags;
+});
+
+// Helper O(1) para verificar si un índice de columna (Padre) tiene al menos un cruce viable
+const isColumnViable = (indexCol: number) => {
+  return !!viableColumnsFlags.value[indexCol];
 };
 
 // Helper para verificar si una fila (Madre) tiene al menos un cruce viable
@@ -1796,26 +1823,33 @@ function getCantidadFlores(vrdad: string) {
   return Number(cantidadesMap.value[vrdad] || 0);
 }
 
-function getFloresUsadas(vrdad: string, isMadre: boolean) {
-  let count = 0;
+// Mapa O(1) reactivo del consumo de flores (calcula toda la matriz una sola vez en lugar de millones de veces)
+const floresUsadasMap = computed(() => {
+  const madre: Record<string, number> = {};
+  const padre: Record<string, number> = {};
   const rows = viabilidadesMatriz.value || [];
 
-  rows.forEach((row: any) => {
-    row.forEach((car: any) => {
+  for (let r = 0; r < rows.length; r++) {
+    const row = rows[r];
+    if (!row) continue;
+    for (let c = 0; c < row.length; c++) {
+      const car = row[c];
       if (car?.viabilidad) {
-        if (isMadre && car.varA === vrdad) {
-          count += Number(car.flores_madre ?? 1);
-        } else if (!isMadre && car.varB === vrdad) {
-          count += Number(car.flores_padre ?? 1);
+        if (car.varA) {
+          madre[car.varA] = (madre[car.varA] || 0) + Number(car.flores_madre ?? 1);
+        }
+        if (car.varB) {
+          padre[car.varB] = (padre[car.varB] || 0) + Number(car.flores_padre ?? 1);
         }
       }
-    });
-  });
-
-  if (!isMadre && autofecundacionesSeleccionadas.value.has(vrdad)) {
-    // count += 1; // REGLA BIOLÓGICA: La autofecundación cuesta CERO (0) flores del inventario
+    }
   }
-  return count;
+  return { madre, padre };
+});
+
+function getFloresUsadas(vrdad: string, isMadre: boolean) {
+  if (!vrdad) return 0;
+  return isMadre ? (floresUsadasMap.value.madre[vrdad] || 0) : (floresUsadasMap.value.padre[vrdad] || 0);
 }
 
 const flowerModalData = ref<any>(null);
@@ -1942,9 +1976,9 @@ function getCausaInviabilidad(cell: any): string {
     }
   }
 
-  if (cell.viabilidad) return "-";
+  if (cell.viabilidad || (cell.original_viabilidad === true && cell.varA !== cell.varB)) return "-";
 
-  const filterData = SuggestionCrossingPerProjectStore.suggestionCrossingsPerProjectFilter || {};
+  const filterData = pendingRawFilterData || SuggestionCrossingPerProjectStore.suggestionCrossingsPerProjectFilter || {};
   const ponderados = ParametizeWeightedStore.parametizeWeightedCrossingFilter?.ponderados || [];
   const floresBG = filterData.flores_bg || [];
   const floresPR = filterData.flores_pr || [];
@@ -2460,10 +2494,12 @@ async function descargarPNG() {
   }
 }
 
-async function autoOptimizarFlores(silent: boolean | Event = false) {
+async function autoOptimizarFlores(silent: boolean | Event = false, rawFilterData?: any) {
   const isSilent = typeof silent === "boolean" ? silent : false;
-  isOptimizing.value = true;
-  await new Promise((resolve) => setTimeout(resolve, 50));
+  if (!isSilent) {
+    isOptimizing.value = true;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
 
   const metricType = tipoMapaCalor.value;
   const isIC = metricType === "ic";
@@ -2472,20 +2508,34 @@ async function autoOptimizarFlores(silent: boolean | Event = false) {
   const usadas = { madre: {} as Record<string, number>, padre: {} as Record<string, number> };
   const disp = { madre: {} as Record<string, number>, padre: {} as Record<string, number> };
 
-  // 1. Cargar disponibilidades (DISP)
-  const rows = viabilidadesMatriz.value || [];
+  // 1. Cargar disponibilidades (DISP) soportando datos planos iniciales o reactivos
+  const rows = rawFilterData ? (rawFilterData.viabilidades || []) : (viabilidadesMatriz.value || []);
+  const rawCantMap: Record<string, number> = {};
+  if (rawFilterData) {
+    (rawFilterData.flores || []).forEach((f: any) => {
+      rawCantMap[f.vrdad] = Number(f.numero || 0);
+    });
+  }
+  const getCant = (v: string) => (rawFilterData ? (rawCantMap[v] || 0) : getCantidadFlores(v));
+
+  const padresList = rawFilterData
+    ? (rows.length > 0 && rows[0]
+        ? rows[0].map((cell: any) => ({ variedad: cell.varB, cantidad: getCant(cell.varB), polen: cell.polen2 }))
+        : (rawFilterData.flores || []).map((f: any) => ({ variedad: f.vrdad, cantidad: f.numero, polen: f.polen || 0 })))
+    : floresSeleccionadas.value;
+
   rows.forEach((row: any) => {
     if (row && row.length > 0) {
       const m = row[0].varA;
-      if (m) disp.madre[m] = getCantidadFlores(m);
+      if (m) disp.madre[m] = getCant(m);
     }
   });
-  floresSeleccionadas.value.forEach((padre: any) => {
+  padresList.forEach((padre: any) => {
     const p = padre.variedad;
-    if (p) disp.padre[p] = getCantidadFlores(p);
+    if (p) disp.padre[p] = getCant(p);
   });
 
-  // 2. Limpieza total y cobro de autofecundaciones (OPTIMIZADO para Vue Reactivity)
+  // 2. Limpieza total y cobro de autofecundaciones (OPTIMIZADO sin disparar Proxies innecesarios)
   rows.forEach((row: any) => {
     row.forEach((car: any) => {
       if (car) {
@@ -2501,7 +2551,7 @@ async function autoOptimizarFlores(silent: boolean | Event = false) {
 
   // 2.5 Auto-asignar autofecundaciones (solicitado por usuario)
   autofecundacionesSeleccionadas.value.clear();
-  floresSeleccionadas.value.forEach((padre: any) => {
+  padresList.forEach((padre: any) => {
     const p = padre.variedad;
     if (p && Number(padre.polen) > 20 && disp.padre[p] > 0) {
       autofecundacionesSeleccionadas.value.add(p);

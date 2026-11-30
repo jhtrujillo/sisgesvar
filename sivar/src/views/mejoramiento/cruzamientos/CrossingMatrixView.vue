@@ -252,7 +252,7 @@
             </thead>
             <tbody class="divide-y divide-slate-100 bg-white">
               <!-- Envoltura <template> para evaluar v-if en el scope correcto de Vue 3 -->
-              <template v-for="(viabilidadRow, indexRow) in MatrixCrossingStore.matrixCrossingsFilter.viabilidad || []" :key="indexRow">
+              <template v-for="(viabilidadRow, indexRow) in viabilidadPaginada" :key="indexRow">
                 <tr v-if="!ocultarInviables || isRowViable(viabilidadRow)" class="hover:bg-slate-50/40 transition-colors">
                   <!-- Celda Madre Fija a la izquierda -->
                   <td
@@ -330,6 +330,29 @@
             </tbody>
           </table>
         </div>
+        <!-- Barra de Paginación de la Matriz -->
+        <div v-if="totalPaginasMatriz > 1" class="flex items-center justify-between px-4 py-2.5 bg-slate-50 border-t border-slate-200 text-xs">
+          <span class="text-slate-600 font-semibold">
+            Mostrando parentales {{ (paginaMatriz - 1) * filasPorPaginaMatriz + 1 }} a {{ Math.min(paginaMatriz * filasPorPaginaMatriz, filasFiltradasMatriz.length) }} de {{ filasFiltradasMatriz.length }}
+          </span>
+          <div class="flex items-center space-x-2">
+            <button
+              @click="paginaMatriz--"
+              :disabled="paginaMatriz <= 1"
+              class="px-2.5 py-1 rounded border bg-white text-slate-700 font-bold disabled:opacity-40 cursor-pointer hover:bg-slate-100 transition-colors"
+            >
+              Anterior
+            </button>
+            <span class="font-bold text-slate-700">Página {{ paginaMatriz }} de {{ totalPaginasMatriz }}</span>
+            <button
+              @click="paginaMatriz++"
+              :disabled="paginaMatriz >= totalPaginasMatriz"
+              class="px-2.5 py-1 rounded border bg-white text-slate-700 font-bold disabled:opacity-40 cursor-pointer hover:bg-slate-100 transition-colors"
+            >
+              Siguiente
+            </button>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -403,10 +426,15 @@
       </div>
       <button
         @click="submitCruzamientos"
-        class="flex items-center px-5 py-2 text-xs font-bold text-white bg-cenicana hover:bg-cenicana-800 rounded-xl shadow-md transition-all duration-200"
+        :disabled="isNavigating"
+        class="flex items-center px-5 py-2 text-xs font-bold text-white bg-cenicana hover:bg-cenicana-800 disabled:opacity-75 disabled:cursor-wait rounded-xl shadow-md transition-all duration-200 cursor-pointer"
       >
-        Programar Cruzamientos
-        <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5 ml-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+        <svg v-if="isNavigating" class="animate-spin -ml-1 mr-2 h-3.5 w-3.5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+          <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+        </svg>
+        <span>{{ isNavigating ? "Preparando sugerencias..." : "Programar Cruzamientos" }}</span>
+        <svg v-if="!isNavigating" xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5 ml-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
           <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
         </svg>
       </button>
@@ -867,15 +895,23 @@ watch([selectedMegaAmbiente, selectedCdCntble, selectedVariety], async ([newMega
       const pondProj = localStorage.getItem("selectedCdCntble") || "General";
       await MatrixCrossingStore.getMatrixCrossingList(activeProj, pondProj, newVariety, activeAmb, caracterFiltro);
 
-      // Restaurar el borrador para sincronizar Step 2 y Step 3 en ambas direcciones
+      // Restaurar el borrador en O(N^2) en lugar de O(N^4) usando Map
       const storedDraft = localStorage.getItem(`sivarcc_draft_crossings_${activeProj}_${activeAmb}`);
       if (storedDraft) {
         const savedState = JSON.parse(storedDraft);
+        const draftMap = new Map<string, any>();
+        if (Array.isArray(savedState)) {
+          savedState.forEach((d: any) => {
+            if (d && d.varA && d.varB) {
+              draftMap.set(`${d.varA.trim()}|${d.varB.trim()}`, d);
+            }
+          });
+        }
         const viabilidades = MatrixCrossingStore.matrixCrossingsFilter.viabilidad || [];
         viabilidades.forEach((row: any) => {
           row.forEach((car: any) => {
             if (car && car.varA && car.varB) {
-              const match = savedState.find((d: any) => d.varA === car.varA.trim() && d.varB === car.varB.trim());
+              const match = draftMap.get(`${car.varA.trim()}|${car.varB.trim()}`);
               if (match) {
                 car.viabilidad = match.viabilidad;
               }
@@ -926,16 +962,60 @@ watch(
   { immediate: true }
 );
 
-// Helper para verificar si un índice de columna (Padre) tiene al menos un cruce viable
-const isColumnViable = (indexCol: number) => {
+// Mapa O(1) de columnas viables para evitar millones de iteraciones en cada renderizado
+const viableColumnsFlags = computed<boolean[]>(() => {
   const viabilidad = MatrixCrossingStore.matrixCrossingsFilter.viabilidad || [];
-  return viabilidad.some((row: any) => row[indexCol]?.viabilidad);
+  if (viabilidad.length === 0) return [];
+  const colCount = viabilidad[0]?.length || 0;
+  const flags = new Array<boolean>(colCount).fill(false);
+  for (let r = 0; r < viabilidad.length; r++) {
+    const row = viabilidad[r];
+    if (!row) continue;
+    for (let c = 0; c < colCount; c++) {
+      if (!flags[c] && row[c]?.viabilidad) {
+        flags[c] = true;
+      }
+    }
+  }
+  return flags;
+});
+
+// Helper O(1) para verificar si un índice de columna (Padre) tiene al menos un cruce viable
+const isColumnViable = (indexCol: number) => {
+  return !!viableColumnsFlags.value[indexCol];
 };
 
 // Helper para verificar si una fila (Madre) tiene al menos un cruce viable
 const isRowViable = (viabilidadRow: any[]) => {
   return viabilidadRow.some((car: any) => car?.viabilidad);
 };
+
+// Paginación de filas en la Matriz del Paso 3 (evita colapso del DOM al entrar y salir)
+const paginaMatriz = ref(1);
+const filasPorPaginaMatriz = ref(20);
+const isNavigating = ref(false);
+
+const filasFiltradasMatriz = computed(() => {
+  const rows = MatrixCrossingStore.matrixCrossingsFilter.viabilidad || [];
+  if (!ocultarInviables.value) return rows;
+  return rows.filter((row: any) => isRowViable(row));
+});
+
+const totalPaginasMatriz = computed(() => {
+  return Math.ceil(filasFiltradasMatriz.value.length / filasPorPaginaMatriz.value) || 1;
+});
+
+watch(ocultarInviables, () => {
+  paginaMatriz.value = 1;
+});
+
+const viabilidadPaginada = computed(() => {
+  if (isNavigating.value) return [];
+  const rows = filasFiltradasMatriz.value;
+  if (rows.length <= filasPorPaginaMatriz.value) return rows;
+  const start = (paginaMatriz.value - 1) * filasPorPaginaMatriz.value;
+  return rows.slice(start, start + filasPorPaginaMatriz.value);
+});
 
 // Función para obtener la distancia entre dos variables
 const getDistancia = (varA: string, varB: string) => {
@@ -967,7 +1047,7 @@ const toggleCruzamiento = (car: any, event: Event) => {
 
 
   // Recolectar todos los cruces para guardarlos en el borrador exacto
-  const savedState: Array<{ varA: string; varB: string; viabilidad: boolean }> = [];
+  const savedState: Array<{ varA: string; varB: string; viabilidad: boolean; emasculado?: boolean }> = [];
   const viabilidades = MatrixCrossingStore.matrixCrossingsFilter.viabilidad || [];
   viabilidades.forEach((row: any) => {
     row.forEach((c: any) => {
@@ -977,13 +1057,17 @@ const toggleCruzamiento = (car: any, event: Event) => {
     });
   });
 
-  // Guardar en localStorage para que el Paso 3 lo recupere
+  // Guardar en localStorage para que el Paso 4 lo recupere
   localStorage.setItem(draftKey.value, JSON.stringify(savedState));
 
 };
 
-// Función para enviar los cruzamientos y pasar al siguiente paso
-const submitCruzamientos = () => {
+// Función para enviar los cruzamientos y pasar al siguiente paso con feedback visual inmediato
+const submitCruzamientos = async () => {
+  if (isNavigating.value) return;
+  isNavigating.value = true;
+  // Permite pintar inmediatamente el estado de carga y vaciar la tabla antes del cambio de ruta
+  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   router.push({ name: "crossing_suggestion_per_project.show" });
 };
 </script>
