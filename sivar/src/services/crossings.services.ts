@@ -37,10 +37,13 @@ async function GetSuggestionCrossingsPerProject(proyectos: string, proyecto: str
   return await api.get(url, {}, true);
 }
 
-async function saveWeight(proyecto: string): Promise<any> {
+async function saveWeight(proyecto: string, ambiente?: string, proyectoEtiqueta?: string): Promise<any> {
   const proj = (proyecto && proyecto.trim() !== '') ? proyecto.trim() : '010105';
   const url = `${urls.API_URL}crossing/programming/save_weight/${proj}`;
-  return await api.get(url, {}, true);
+  const params: Record<string, string> = {};
+  if (ambiente) params.ambiente = ambiente;
+  if (proyectoEtiqueta) params.proyecto_etiqueta = proyectoEtiqueta;
+  return await api.get(url, { params }, true);
 }
 
 async function saveCrossing(

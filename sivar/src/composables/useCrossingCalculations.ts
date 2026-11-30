@@ -2,13 +2,16 @@ import type { Ref } from "vue";
 
 export type HeatmapMode = "none" | "dg" | "ic" | string;
 
+const SCALE_9_TRAITS = new Set(["msco_r", "carbon", "rya_cfe_r", "roya_naranja"]);
+
 /**
  * Composable con los cálculos puros de Cruzamientos (Índice Combinado,
  * Distancia Genética con caché O(1), clases de mapa de calor y VM por fila).
  */
 export function useCrossingCalculations(
   tipoMapaCalor: Ref<HeatmapMode>,
-  getDistanciasSource: () => Record<string, Record<string, any>> | undefined
+  getDistanciasSource: () => Record<string, Record<string, any>> | undefined,
+  getPonderadosSource?: () => any[] | undefined
 ) {
   let distanciasCache: Map<string, Map<string, any>> | null = null;
 
@@ -77,8 +80,28 @@ export function useCrossingCalculations(
 
     if (isNaN(dgVal) || isNaN(vmVal)) return NaN;
 
-    // Normalizar VM: 1 es excelente (100 pts), 9 es malo (0 pts). Rango de 8.
-    let puntajeVM = ((9.0 - vmVal) / 8.0) * 100;
+    // Calcular techo dinámico según si los rasgos ponderados usan escala 1–9 (enfermedades) o 1–5 (agronómicos)
+    let maxScale = 9.0;
+    const ponderados = getPonderadosSource?.();
+    if (Array.isArray(ponderados) && ponderados.length > 0) {
+      let weightedCeilingSum = 0;
+      let totalWeight = 0;
+      for (const p of ponderados) {
+        const w = Number(p?.ponderado) || 0;
+        if (w > 0) {
+          const traitCeiling = SCALE_9_TRAITS.has(String(p?.equivalente || "").trim()) ? 9.0 : 5.0;
+          weightedCeilingSum += w * traitCeiling;
+          totalWeight += w;
+        }
+      }
+      if (totalWeight > 0) {
+        maxScale = weightedCeilingSum / totalWeight;
+      }
+    }
+
+    // Normalizar VM: 1 es excelente (100 pts), maxScale es malo (0 pts).
+    const span = Math.max(1.0, maxScale - 1.0);
+    let puntajeVM = ((maxScale - vmVal) / span) * 100;
     if (puntajeVM < 0) puntajeVM = 0;
     if (puntajeVM > 100) puntajeVM = 100;
 

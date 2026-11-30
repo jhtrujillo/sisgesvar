@@ -128,9 +128,8 @@
               </p>
               <ul class="list-disc pl-4 space-y-1 mb-2 text-indigo-800/80">
                 <li>
-                  <strong>VM (Valor de Mérito):</strong> El sistema usa una escala invertida de 1 a 9 (1 es excelente, 9 es malo). Se "voltea" a puntaje usando
-                  la fórmula: <code>((9.0 - VM) / 8.0) * 100</code>.
-                  <em>(Nota: Se divide sobre 8 porque es la amplitud o tamaño total de la escala, es decir: 9 - 1 = 8)</em>.
+                  <strong>VM (Valor de Mérito):</strong> El sistema usa una escala invertida donde 1 es excelente y el techo depende de los rasgos activos (5 en agronómicos, 9 en sanidad). Se convierte a puntaje 0–100 con:
+                  <code>((Techo - VM) / (Techo - 1)) * 100</code>.
                 </li>
                 <li><strong>DG (Distancia Genética):</strong> Se asume que 0.70 o superior es el techo ideal. Su puntaje es: <code>(DG / 0.70) * 100</code></li>
               </ul>
@@ -503,17 +502,19 @@
                             >
                               Usadas: {{ getFloresUsadas(flor.variedad, false) }} / {{ flor.cantidad }}
                             </span>
-                            <!-- Autofecundación Estilizada para Machos -->
+                            <!-- Autofecundación Obligatoria Siempre Activa para Machos (Costo 0 flores) -->
                             <div
-                              class="mt-1.5 flex items-center justify-center space-x-1 bg-white/70 py-0.5 px-1.5 rounded-lg border border-slate-200/50 shadow-sm max-w-[85px] mx-auto cursor-pointer"
+                              v-if="Number(flor.polen) > 20"
+                              title="Proceso biológico propio del macho (siempre activo y sin descontar flores usadas)"
+                              class="mt-1.5 flex items-center justify-center space-x-1 bg-emerald-50/80 py-0.5 px-1.5 rounded-lg border border-emerald-200 shadow-sm max-w-[95px] mx-auto select-none"
                             >
                               <input
                                 type="checkbox"
-                                :checked="autofecundacionesSeleccionadas.has(flor.variedad)"
-                                @click.stop="toggleAutofecundar(flor.variedad)"
-                                class="h-3 w-3 rounded border-slate-350 text-emerald-600 focus:ring-emerald-100 cursor-pointer"
+                                :checked="true"
+                                disabled
+                                class="h-3 w-3 rounded border-emerald-400 text-emerald-600 opacity-90 cursor-default"
                               />
-                              <span class="text-[8px] font-extrabold uppercase text-slate-600">Autofecundar</span>
+                              <span class="text-[8px] font-extrabold uppercase text-emerald-800">Autofecundar</span>
                             </div>
                           </div>
                         </th>
@@ -1532,7 +1533,8 @@ const {
   getRowVm
 } = useCrossingCalculations(
   tipoMapaCalor,
-  () => pendingRawFilterData?.distancias || SuggestionCrossingPerProjectStore.suggestionCrossingsPerProjectFilter?.distancias
+  () => pendingRawFilterData?.distancias || SuggestionCrossingPerProjectStore.suggestionCrossingsPerProjectFilter?.distancias,
+  () => ParametizeWeightedStore.parametizeWeightedCrossingFilter?.ponderados
 );
 
 // Auto-seleccionar o resincronizar la madre disponible al cargar/recargar el asistente
@@ -1554,7 +1556,18 @@ const assistantSortedMales = computed(() => {
     return cell && Number(cell.polen2) > 20 && cell.varB !== selectedVariety.value;
   });
 
-  if (assistantOcultarRiesgos.value) {
+  if (aplicarKinship.value) {
+    males = males.filter((cell: any) => Number(cell?.kinship_score || 0) <= Number(umbralKinship.value));
+  }
+
+  if (aplicarDG.value) {
+    males = males.filter((cell: any) => {
+      const dgRaw = getDistancia(cell.varA, cell.varB);
+      if (dgRaw === "NA") return false;
+      const dg = Number(dgRaw);
+      return !isNaN(dg) && dg >= Number(umbralDG.value);
+    });
+  } else if (assistantOcultarRiesgos.value) {
     males = males.filter((cell: any) => {
       const dg = Number(getDistancia(cell.varA, cell.varB));
       return isNaN(dg) || dg >= 0.35;
@@ -2004,13 +2017,9 @@ function toggleCruzamiento(car: any, event: Event) {
 }
 
 function toggleAutofecundar(varName: string) {
+  // Regla biológica fija: todos los machos se autofecundan siempre (no desactivable)
   if (!varName) return;
-
-  if (autofecundacionesSeleccionadas.value.has(varName)) {
-    autofecundacionesSeleccionadas.value.delete(varName);
-  } else {
-    autofecundacionesSeleccionadas.value.add(varName);
-  }
+  autofecundacionesSeleccionadas.value.add(varName);
 }
 
 // Caché y lookup de distancias genéticas delegados a useCrossingCalculations
@@ -2748,9 +2757,11 @@ async function finalizarProceso() {
   isSaving.value = true;
 
   try {
-    // 2. Guardar pesos ponderados en la base de datos y obtener el idPonderado
+    // 2. Guardar pesos ponderados en la base de datos según fuente y Mega Ambiente activos
     const projCode = selectedCdCntble.value || localStorage.getItem("lastSelectedCdCntble") || localStorage.getItem("selectedCdCntble") || "010105";
-    const responseWeight = await CrossingsService.saveWeight(projCode);
+    const pondProj = localStorage.getItem("selectedCdCntble") || "General";
+    const activeAmb = selectedMegaAmbiente.value || localStorage.getItem("selectedMegaAmbiente") || "Semiseco";
+    const responseWeight = await CrossingsService.saveWeight(pondProj, activeAmb, projCode);
     const idPonderado = responseWeight ? (typeof responseWeight.data === "string" ? responseWeight.data : responseWeight.data?.id_ponderado || responseWeight.data) : null;
     if (!idPonderado) {
       throw new Error("No se pudo obtener el ID del ponderado");
@@ -2770,10 +2781,17 @@ async function finalizarProceso() {
       }
     });
 
-    // Integrar Autofecundación solicitada explícitamente para las variedades machos (columnas)
+    // Integrar Autofecundación obligatoria de machos (1 sola fila por variedad macho, sin duplicar por columnas de carácter)
     if (rows.length > 0 && rows[0]) {
+      const seenAutoVars = new Set<string>();
       rows[0].forEach((cell: any) => {
-        if (cell && autofecundacionesSeleccionadas.value.has(cell.varB)) {
+        if (
+          cell &&
+          cell.varB &&
+          !seenAutoVars.has(cell.varB) &&
+          (autofecundacionesSeleccionadas.value.has(cell.varB) || (Number(cell.polen2) > 20 && getCantidadFlores(cell.varB) > 0))
+        ) {
+          seenAutoVars.add(cell.varB);
           selectedCrossings.push({
             varA: cell.varB,
             varB: cell.varB,

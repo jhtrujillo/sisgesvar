@@ -302,6 +302,15 @@ class CrossingController extends Controller
         $caracterMadre = isset($florMadre[2]) && $florMadre[2] !== '' ? $florMadre[2] : null;
         $idPrMadre = (isset($projMadreRaw) && is_numeric($projMadreRaw) && trim((string)$projMadreRaw) !== '') ? (int)$projMadreRaw : null;
 
+        $padre = explode(",", (string)$padres);
+        $firstPadreSingle = trim($padre[0] ?? '');
+        $firstPadreSingleVar = $firstPadreSingle !== '' ? (explode("_", $firstPadreSingle)[0] ?? '') : '';
+        $isSelfingSingle = ($autofecundado == 1) || ($varMadre !== '' && $varMadre === $firstPadreSingleVar);
+
+        if ($isSelfingSingle && stripos((string)$observaciones, '[AUTOFECUNDACIÓN]') === false) {
+            $observaciones = trim("[AUTOFECUNDACIÓN] " . (string)$observaciones);
+        }
+
         // Crea un nuevo objeto Crossing
         $cruzamiento = new Crossing;
         $cruzamiento->{"pias de procedencia"} = "Colombia";
@@ -316,11 +325,11 @@ class CrossingController extends Controller
         $cruzamiento->id_ponderados = $idPonderado;
         $cruzamiento->grpo_crzmnto_mdre = $caracterMadre;
 
-        // Realiza otras operaciones relacionadas con la obtención de ID
-        $id_flr_mdre = $this->obtenerIdFlorCruzamiento($projMadreRaw, $varMadre, $caracterMadre);
-        $cruzamiento->id_flrcion_mdre = $id_flr_mdre;
+        // La autofecundación no descuenta panojas del inventario
+        $cruzamiento->id_flrcion_mdre = $isSelfingSingle
+            ? null
+            : $this->obtenerIdFlorCruzamiento($projMadreRaw, $varMadre, $caracterMadre);
 
-        $padre = explode(",", (string)$padres);
         $caracter_padre = "";
         for ($i = 1; $i <= count($padre); $i++) {
             $pItem = trim($padre[$i - 1]);
@@ -340,42 +349,13 @@ class CrossingController extends Controller
                 $col_id_flr = "id_flrcion_pdre" . $i;
                 $cruzamiento->$caracteristica = $varPadre;
                 $cruzamiento->$origen = $idPrPadre;
-                $cruzamiento->grpo_crzmnto_pdre = $caracter_padre;
-                $id_flr_pdre = $this->obtenerIdFlorCruzamiento($projPadreRaw, $varPadre, $carPadre);
-                $cruzamiento->$col_id_flr = $id_flr_pdre;
+                $cruzamiento->grpo_crzmnto_pdre = ltrim($caracter_padre, ',');
+                $cruzamiento->$col_id_flr = $isSelfingSingle
+                    ? null
+                    : $this->obtenerIdFlorCruzamiento($projPadreRaw, $varPadre, $carPadre);
             }
         }
         $cruzamiento->save();
-
-        if ($autofecundado == 1) {
-            $padre = explode(",", (string)$padres);
-            $pItemAuto = trim($padre[0] ?? '');
-            $flor_padre = explode("_", $pItemAuto);
-            $varPadreAuto = $flor_padre[0] ?? '';
-            $projPadreAutoRaw = isset($flor_padre[1]) ? str_replace("9999", "", $flor_padre[1]) : null;
-            $carPadreAuto = isset($flor_padre[2]) && $flor_padre[2] !== '' ? $flor_padre[2] : null;
-            $idPrPadreAuto = (isset($projPadreAutoRaw) && is_numeric($projPadreAutoRaw) && trim((string)$projPadreAutoRaw) !== '') ? (int)$projPadreAutoRaw : null;
-
-            $cruzamiento_auto = new Crossing;
-            $cruzamiento_auto->vrdad_mdre = $varPadreAuto;
-            $cruzamiento_auto->id_pr_mdre = $idPrPadreAuto;
-            $cruzamiento_auto->vrdad_pdre1 = $varPadreAuto;
-            $cruzamiento_auto->grpo_crzmnto_pdre = $carPadreAuto;
-            $cruzamiento_auto->grpo_crzmnto_mdre = $carPadreAuto;
-            $cruzamiento_auto->id_pr_pdre1 = $idPrPadreAuto;
-            $cruzamiento_auto->obsrvcnes = $observaciones;
-            $cruzamiento_auto->fcha_crzmnto = DB::raw('now()');
-            $cruzamiento_auto->usuario_creacion = $usuario ? $usuario->id_usrio : null;
-            $cruzamiento_auto->proyecto = $projPadreAutoRaw;
-            $cruzamiento_auto->id_ponderados = $idPonderado;
-            
-            $id_flr_auto_mdre = $this->obtenerIdFlorCruzamiento($projPadreAutoRaw, $varPadreAuto, $carPadreAuto);
-            $id_flr_auto_pdre = $this->obtenerIdFlorCruzamiento($projPadreAutoRaw, $varPadreAuto, $carPadreAuto);
-            $cruzamiento_auto->id_flrcion_mdre = $id_flr_auto_mdre;
-            $cruzamiento_auto->id_flrcion_pdre1 = $id_flr_auto_pdre;
-
-            $cruzamiento_auto->save();
-        }
 
         return response()->json([
             'success' => true,
@@ -452,7 +432,8 @@ class CrossingController extends Controller
             $floresEncontradas = $floresEncontradas->merge($moreFlores);
         }
 
-        if ($floresEncontradas->count() < $cantidad) {
+        // Solo buscar sin filtro de proyecto si no se especificó proyecto (evita tomar flores privadas de otros proyectos)
+        if (!$idPrycto && $floresEncontradas->count() < $cantidad) {
             $existingFound = $floresEncontradas->pluck('id_flrcion')->toArray();
             $candQuery3 = clone $query;
             if (!empty($existingFound)) {
@@ -488,16 +469,44 @@ class CrossingController extends Controller
     public function guardarPonderados(Request $request, $proyecto = null)
     {
         $proyecto = ($proyecto && trim($proyecto) !== '') ? trim($proyecto) : '010105';
-        $idPonderado = Carbon::now()->toDateTimeString() . "++" . $proyecto;
+        $ambiente = $request->query('ambiente');
+        $ambiente = ($ambiente && trim($ambiente) !== '') ? trim($ambiente) : null;
+        $proyectoEtiqueta = $request->query('proyecto_etiqueta');
+        $proyectoEtiqueta = ($proyectoEtiqueta && trim($proyectoEtiqueta) !== '') ? trim($proyectoEtiqueta) : $proyecto;
 
-        $ponderados = DB::connection('sivar')
-            ->table('caracteristicas_valor_merito')
-            ->leftJoin('ponderados_valor_merito', function ($join) use ($proyecto) {
-                $join->on('ponderados_valor_merito.id_caracteristica', '=', 'caracteristicas_valor_merito.id_caracteristica')
-                    ->where('ponderados_valor_merito.id_proyecto', $proyecto);
-            })
-            ->select('ponderados_valor_merito.*', 'caracteristicas_valor_merito.nombre', 'caracteristicas_valor_merito.id_caracteristica')
-            ->get();
+        $idPonderado = Carbon::now()->toDateTimeString() . "++" . $proyectoEtiqueta;
+
+        $ponderados = collect();
+        if ($ambiente) {
+            $hasAmbRows = DB::connection('sivar')
+                ->table('ponderados_valor_merito')
+                ->where('id_proyecto', $proyecto)
+                ->where('ambiente', $ambiente)
+                ->exists();
+
+            if ($hasAmbRows) {
+                $ponderados = DB::connection('sivar')
+                    ->table('caracteristicas_valor_merito')
+                    ->leftJoin('ponderados_valor_merito', function ($join) use ($proyecto, $ambiente) {
+                        $join->on('ponderados_valor_merito.id_caracteristica', '=', 'caracteristicas_valor_merito.id_caracteristica')
+                            ->where('ponderados_valor_merito.id_proyecto', $proyecto)
+                            ->where('ponderados_valor_merito.ambiente', $ambiente);
+                    })
+                    ->select('ponderados_valor_merito.*', 'caracteristicas_valor_merito.nombre', 'caracteristicas_valor_merito.id_caracteristica')
+                    ->get();
+            }
+        }
+
+        if ($ponderados->isEmpty()) {
+            $ponderados = DB::connection('sivar')
+                ->table('caracteristicas_valor_merito')
+                ->leftJoin('ponderados_valor_merito', function ($join) use ($proyecto) {
+                    $join->on('ponderados_valor_merito.id_caracteristica', '=', 'caracteristicas_valor_merito.id_caracteristica')
+                        ->where('ponderados_valor_merito.id_proyecto', $proyecto);
+                })
+                ->select('ponderados_valor_merito.*', 'caracteristicas_valor_merito.nombre', 'caracteristicas_valor_merito.id_caracteristica')
+                ->get();
+        }
 
         $procesados = [];
         foreach ($ponderados as $ponderado) {
