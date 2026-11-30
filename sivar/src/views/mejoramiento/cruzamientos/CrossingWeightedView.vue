@@ -123,19 +123,37 @@
             <!-- Mosaico -->
             <div class="bg-white p-3 rounded-xl border border-slate-100 shadow-sm flex flex-col justify-between">
               <span class="text-[9px] font-bold text-slate-400 uppercase tracking-wider">Mosaico</span>
-              <span class="text-xl font-extrabold mt-1" :class="varietyProfileData.mosaico_p > 3 ? 'text-amber-600' : 'text-emerald-700'">
-                {{ varietyProfileData.mosaico_p !== null && varietyProfileData.mosaico_p !== undefined ? varietyProfileData.mosaico_p.toFixed(1) : "N/A" }}
+              <span
+                class="text-xl font-extrabold mt-1"
+                :class="(pctToDiseaseGrade(varietyProfileData.mosaico_p) ?? 0) > 3 ? 'text-amber-600' : 'text-emerald-700'"
+              >
+                {{ pctToDiseaseGrade(varietyProfileData.mosaico_p) !== null ? `Grado ${pctToDiseaseGrade(varietyProfileData.mosaico_p)}` : "N/A" }}
               </span>
-              <span class="text-[8px] text-slate-400 font-semibold mt-0.5">Grado susceptibilidad</span>
+              <span class="text-[8px] text-slate-400 font-semibold mt-0.5">
+                {{
+                  varietyProfileData.mosaico_p !== null && varietyProfileData.mosaico_p !== undefined
+                    ? `${Number(varietyProfileData.mosaico_p).toFixed(1)}% incidencia (Escala 1–9)`
+                    : "Grado susceptibilidad"
+                }}
+              </span>
             </div>
 
             <!-- Carbón -->
             <div class="bg-white p-3 rounded-xl border border-slate-100 shadow-sm flex flex-col justify-between">
               <span class="text-[9px] font-bold text-slate-400 uppercase tracking-wider">Carbón</span>
-              <span class="text-xl font-extrabold mt-1" :class="varietyProfileData.carbon_p > 3 ? 'text-amber-600' : 'text-emerald-700'">
-                {{ varietyProfileData.carbon_p !== null && varietyProfileData.carbon_p !== undefined ? varietyProfileData.carbon_p.toFixed(1) : "N/A" }}
+              <span
+                class="text-xl font-extrabold mt-1"
+                :class="(pctToDiseaseGrade(varietyProfileData.carbon_p) ?? 0) > 3 ? 'text-amber-600' : 'text-emerald-700'"
+              >
+                {{ pctToDiseaseGrade(varietyProfileData.carbon_p) !== null ? `Grado ${pctToDiseaseGrade(varietyProfileData.carbon_p)}` : "N/A" }}
               </span>
-              <span class="text-[8px] text-slate-400 font-semibold mt-0.5">Grado susceptibilidad</span>
+              <span class="text-[8px] text-slate-400 font-semibold mt-0.5">
+                {{
+                  varietyProfileData.carbon_p !== null && varietyProfileData.carbon_p !== undefined
+                    ? `${Number(varietyProfileData.carbon_p).toFixed(1)}% incidencia (Escala 1–9)`
+                    : "Grado susceptibilidad"
+                }}
+              </span>
             </div>
           </div>
         </div>
@@ -465,6 +483,20 @@ const mappedProjects = computed(() => {
 
 const varietyProfileData = ref<any>(null);
 const isFetchingProfile = ref(false);
+
+const pctToDiseaseGrade = (val: any): number | null => {
+  if (val === undefined || val === null || val === "" || isNaN(Number(val))) return null;
+  const v = Number(val);
+  if (v <= 2) return 1;
+  if (v <= 3) return 2;
+  if (v <= 5) return 3;
+  if (v <= 8) return 4;
+  if (v <= 11) return 5;
+  if (v <= 15) return 6;
+  if (v <= 22) return 7;
+  if (v <= 30) return 8;
+  return 9;
+};
 
 // Computed para almacenar y recuperar los valores desde localStorage
 const storedVariety = computed(() => localStorage.getItem("selectedVariety"));
