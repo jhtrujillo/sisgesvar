@@ -1706,13 +1706,28 @@ async function loadSuggestionCrossings() {
           for (let c = 0; c < row.length; c++) {
             const car = row[c];
             if (car && car.varA && car.varB) {
-              if (emascSet.has(car.varA)) {
+              const motherEmasc = emascSet.has(car.varA);
+              const fatherEmasc = emascSet.has(car.varB);
+              if (motherEmasc) {
                 car.polen = 0;
                 car.sxo = "Hembra";
               }
-              if (emascSet.has(car.varB)) {
+              if (fatherEmasc) {
                 car.polen2 = 0;
                 car.sxo2 = "Hembra";
+              }
+              // Si la madre fue emasculada y el padre sigue siendo macho, habilitar viabilidad biológica si el único veto era sexo
+              if (motherEmasc && !fatherEmasc && car.varA !== car.varB && Number(car.polen2) > 20) {
+                const vetoLimpio = String(car.causa_veto || "")
+                  .replace(/\s*\|?\s*Incompatibilidad de sexo \(Ambos son Macho\)/g, "")
+                  .replace(/^[\s|]+|[\s|]+$/g, "");
+                if (!vetoLimpio || vetoLimpio === "Cruce viable") {
+                  car.causa_veto = "";
+                  car.original_viabilidad = true;
+                  car.emasculado = true;
+                }
+              } else if (fatherEmasc) {
+                car.original_viabilidad = false;
               }
             }
           }
@@ -2122,8 +2137,22 @@ function getCausaInviabilidad(cell: any): string {
               else if (val > 22 && val <= 30) setLvl(8);
               else setLvl(9);
             });
+          } else if (caracteristica === "tchm") {
+            const valTestigo = testigoLimpio[caracteristica];
+            if (valTestigo) {
+              [
+                { val: Number(valorRealA), setLvl: (l: number) => (lvlA = l) },
+                { val: Number(valorRealB), setLvl: (l: number) => (lvlB = l) }
+              ].forEach(({ val, setLvl }) => {
+                const pct = (val * 100) / Number(valTestigo);
+                if (pct >= 120) setLvl(1);
+                else if (pct >= 110) setLvl(2);
+                else if (pct >= 95) setLvl(3);
+                else if (pct >= 85) setLvl(4);
+                else setLvl(5);
+              });
+            }
           } else if (
-            caracteristica === "tchm" ||
             caracteristica === "scrsa" ||
             caracteristica === "dmtro_tllo" ||
             caracteristica === "altura_planta" ||
@@ -2136,28 +2165,25 @@ function getCausaInviabilidad(cell: any): string {
                 { val: Number(valorRealB), setLvl: (l: number) => (lvlB = l) }
               ].forEach(({ val, setLvl }) => {
                 const pct = (val * 100) / Number(valTestigo);
-                if (pct > 120) setLvl(1);
-                else if (pct < 120 && pct >= 110) setLvl(2);
-                else if (pct < 110 && pct >= 95) setLvl(3);
-                else if (pct < 95 && pct >= 85) setLvl(4);
+                if (pct >= 120) setLvl(1);
+                else if (pct >= 100) setLvl(2);
+                else if (pct >= 90) setLvl(3);
+                else if (pct >= 80) setLvl(4);
                 else setLvl(5);
               });
             }
           } else if (caracteristica === "volcamiento") {
-            const valTestigo = testigoLimpio[caracteristica];
-            if (valTestigo) {
-              [
-                { val: Number(valorRealA), setLvl: (l: number) => (lvlA = l) },
-                { val: Number(valorRealB), setLvl: (l: number) => (lvlB = l) }
-              ].forEach(({ val, setLvl }) => {
-                const pct = (val * 100) / Number(valTestigo);
-                if (pct < 10) setLvl(1);
-                else if (pct < 20 && pct >= 11) setLvl(2);
-                else if (pct < 30 && pct >= 21) setLvl(3);
-                else if (pct < 49 && pct >= 31) setLvl(4);
-                else setLvl(5);
-              });
-            }
+            // En BD (Evaluacion), volcamiento se evalúa por valor directo de campo (no dividido contra testigo)
+            [
+              { val: Number(valorRealA), setLvl: (l: number) => (lvlA = l) },
+              { val: Number(valorRealB), setLvl: (l: number) => (lvlB = l) }
+            ].forEach(({ val, setLvl }) => {
+              if (val < 10) setLvl(1);
+              else if (val < 20) setLvl(2);
+              else if (val < 30) setLvl(3);
+              else if (val < 49) setLvl(4);
+              else setLvl(5);
+            });
           } else if (caracteristica === "rya_cfe_r" || caracteristica === "roya_naranja") {
             lvlA = Number(valorRealA);
             lvlB = Number(valorRealB);
@@ -2209,11 +2235,14 @@ async function exportarDesempenoIndividual() {
     const filterData = SuggestionCrossingPerProjectStore.suggestionCrossingsPerProjectFilter || {};
     const viabilidad = viabilidadesMatriz.value || [];
 
-    // Cargar ponderados si no están listos
+    // Cargar ponderados si no están listos usando fuente activa (proyecto o General + ambiente)
     if (!ParametizeWeightedStore.parametizeWeightedCrossingFilter || !ParametizeWeightedStore.parametizeWeightedCrossingFilter.ponderados) {
-      await ParametizeWeightedStore.getParametizeWeightedCrossingList(selectedCdCntble.value, selectedMegaAmbiente.value);
+      const pondProj = localStorage.getItem("selectedCdCntble") || "General";
+      const activeAmb = selectedMegaAmbiente.value || localStorage.getItem("selectedMegaAmbiente") || "Semiseco";
+      await ParametizeWeightedStore.getParametizeWeightedCrossingList(pondProj, activeAmb);
     }
     const ponderados = ParametizeWeightedStore.parametizeWeightedCrossingFilter.ponderados || [];
+    const sumaPesosActivos = ponderados.reduce((acc: number, curr: any) => acc + (Number(curr?.ponderado) || 0), 0);
 
     // Obtener listas de perfiles completos de variedades
     const floresBG = filterData.flores_bg || [];
@@ -2294,7 +2323,8 @@ async function exportarDesempenoIndividual() {
               ].forEach(({ varName, rol, florData }) => {
                 if (varName && varName !== selectedVariety.value && !procesadas.has(varName) && florData) {
                   procesadas.add(varName);
-                  let totalVM = 0;
+                  let sumaPonderadaVM = 0;
+                  let pesoEvaluadoVar = 0;
 
                   ponderados.forEach((p) => {
                     const caracteristica = p.equivalente ? p.equivalente.toLowerCase() : p.caracteristica || p.nombre || "UNKNOWN";
@@ -2306,10 +2336,14 @@ async function exportarDesempenoIndividual() {
                       const porcentajePeso = p.ponderado ? Number(p.ponderado) : 0;
 
                       let porcentaje = "-";
-                      const isEnfermedad =
-                        caracteristica === "msco_r" || caracteristica === "carbon" || caracteristica === "rya_cfe_r" || caracteristica === "roya_naranja";
+                      const isDirectEval =
+                        caracteristica === "msco_r" ||
+                        caracteristica === "carbon" ||
+                        caracteristica === "rya_cfe_r" ||
+                        caracteristica === "roya_naranja" ||
+                        caracteristica === "volcamiento";
 
-                      if (isEnfermedad) {
+                      if (isDirectEval) {
                         porcentaje = "N/A (Evaluación directa)";
                       } else if (valorReal !== "-" && valorTestigo !== "-" && valorReal !== null && valorTestigo !== null && Number(valorTestigo) > 0) {
                         porcentaje = ((Number(valorReal) * 100) / Number(valorTestigo)).toFixed(2) + "%";
@@ -2324,16 +2358,16 @@ async function exportarDesempenoIndividual() {
                         let lvl = 999;
 
                         if (caracteristica === "msco_r" || caracteristica === "carbon") {
-                          rangoRegla = "N1: <=2% | N2: 2.1-3% | N3: 3.1-5% | N4: 5.1-8% | N5: 8.1-11% | N6: 11.1-15% | N7: 15.1-22% | N8: 22.1-30% | N9: >30%";
+                          rangoRegla = "N1: <=2% | N2: >2-3% | N3: >3-5% | N4: >5-8% | N5: >8-11% | N6: >11-15% | N7: >15-22% | N8: >22-30% | N9: >30%";
                           const val = Number(valorReal);
                           if (val <= 2) lvl = 1;
-                          else if (val > 2 && val <= 3) lvl = 2;
-                          else if (val > 3 && val <= 5) lvl = 3;
-                          else if (val > 5 && val <= 8) lvl = 4;
-                          else if (val > 8 && val <= 11) lvl = 5;
-                          else if (val > 11 && val <= 15) lvl = 6;
-                          else if (val > 15 && val <= 22) lvl = 7;
-                          else if (val > 22 && val <= 30) lvl = 8;
+                          else if (val <= 3) lvl = 2;
+                          else if (val <= 5) lvl = 3;
+                          else if (val <= 8) lvl = 4;
+                          else if (val <= 11) lvl = 5;
+                          else if (val <= 15) lvl = 6;
+                          else if (val <= 22) lvl = 7;
+                          else if (val <= 30) lvl = 8;
                           else lvl = 9;
                         } else if (
                           caracteristica === "tchm" ||
@@ -2342,29 +2376,25 @@ async function exportarDesempenoIndividual() {
                           caracteristica === "altura_planta" ||
                           caracteristica === "poblacion"
                         ) {
-                          rangoRegla = "N1: >120% | N2: 110-120% | N3: 95-109.9% | N4: 85-94.9% | N5: <85%";
+                          rangoRegla = "N1: >=120% | N2: 110-119.9% | N3: 95-109.9% | N4: 85-94.9% | N5: <85%";
                           if (valorTestigo !== "-" && valorTestigo !== null && Number(valorTestigo) > 0) {
                             const pct = (Number(valorReal) * 100) / Number(valorTestigo);
-                            if (pct > 120) lvl = 1;
-                            else if (pct < 120 && pct >= 110) lvl = 2;
-                            else if (pct < 110 && pct >= 95) lvl = 3;
-                            else if (pct < 95 && pct >= 85) lvl = 4;
+                            if (pct >= 120) lvl = 1;
+                            else if (pct >= 110) lvl = 2;
+                            else if (pct >= 95) lvl = 3;
+                            else if (pct >= 85) lvl = 4;
                             else lvl = 5;
                           } else {
                             rangoRegla += " (Falta testigo)";
                           }
                         } else if (caracteristica === "volcamiento") {
-                          rangoRegla = "N1: <10% | N2: 10-19.9% | N3: 20-29.9% | N4: 30-48.9% | N5: >=49% (Menor es mejor)";
-                          if (valorTestigo !== "-" && valorTestigo !== null && Number(valorTestigo) > 0) {
-                            const pct = (Number(valorReal) * 100) / Number(valorTestigo);
-                            if (pct < 10) lvl = 1;
-                            else if (pct < 20 && pct >= 11) lvl = 2;
-                            else if (pct < 30 && pct >= 21) lvl = 3;
-                            else if (pct < 49 && pct >= 31) lvl = 4;
-                            else lvl = 5;
-                          } else {
-                            rangoRegla += " (Falta testigo)";
-                          }
+                          rangoRegla = "N1: <10% | N2: 10-19.9% | N3: 20-29.9% | N4: 30-48.9% | N5: >=49% (Valor directo)";
+                          const val = Number(valorReal);
+                          if (val < 10) lvl = 1;
+                          else if (val < 20) lvl = 2;
+                          else if (val < 30) lvl = 3;
+                          else if (val < 49) lvl = 4;
+                          else lvl = 5;
                         } else if (caracteristica === "rya_cfe_r" || caracteristica === "roya_naranja") {
                           rangoRegla = "Valor directo de Base de Datos";
                           lvl = Number(valorReal);
@@ -2377,12 +2407,15 @@ async function exportarDesempenoIndividual() {
                           if (limiteMax !== "-") {
                             cumpleLimite = lvl <= Number(limiteMax) ? "SÍ" : "NO";
                           }
-                          const ap = (lvl * porcentajePeso) / 100;
+                          if (porcentajePeso > 0) {
+                            sumaPonderadaVM += lvl * porcentajePeso;
+                            pesoEvaluadoVar += porcentajePeso;
+                          }
+                          const ap = sumaPesosActivos > 0 ? (lvl * porcentajePeso) / sumaPesosActivos : 0;
                           aporteVM = ap.toFixed(2);
-                          totalVM += ap;
                         }
                       } else {
-                        rangoRegla = "Sin datos (Nivel 0 automático)";
+                        rangoRegla = "Sin datos (Excluido del promedio ponderado)";
                         nivel = "0";
                         aporteVM = "0.00";
                       }
@@ -2390,13 +2423,15 @@ async function exportarDesempenoIndividual() {
                       rows.push([varName, rol, caracteristica.toUpperCase(), valorReal, valorTestigo, porcentaje, rangoRegla, nivel, limiteMax, cumpleLimite]);
 
                       if (porcentajePeso > 0) {
-                        rowsVM.push([varName, rol, nombreCaract.toUpperCase(), nivel, porcentajePeso.toFixed(2) + "%", Number(aporteVM)]);
+                        const pctRelativo = sumaPesosActivos > 0 ? ((porcentajePeso / sumaPesosActivos) * 100).toFixed(2) + "%" : "0.00%";
+                        rowsVM.push([varName, rol, nombreCaract.toUpperCase(), nivel, pctRelativo, Number(aporteVM)]);
                       }
                     }
                   });
 
                   if (rowsVM.length > 0 && rowsVM[rowsVM.length - 1][0] === varName) {
-                    rowsVM.push([varName, rol, "TOTAL VM", "-", "100%", Number(totalVM.toFixed(2))]);
+                    const totalVMReal = pesoEvaluadoVar > 0 ? Number((sumaPonderadaVM / pesoEvaluadoVar).toFixed(2)) : 0;
+                    rowsVM.push([varName, rol, "TOTAL VM", "-", "100%", totalVMReal]);
                     // Add empty row for spacing
                     rowsVM.push(["", "", "", "", "", ""]);
                   }

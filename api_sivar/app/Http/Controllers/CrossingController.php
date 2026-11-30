@@ -929,16 +929,28 @@ class CrossingController extends Controller
 
         return response()->json(['tipo' => $tipo, 'mensaje' => $mensaje]);
     }
-    public function cargarCruzamientoMexico(Request $request)
-    {
-        $proyecto = $request->input('proyecto');
-        $usuario = $request->input('usuario');
-        $cruzamiento_id = $request->input('cruzamiento_id');
-        $madre = $request->input('madre');
-        $padre = $request->input('padre');
-        $porcentaje_germinacion = $request->input('porcentaje_germinacion');
-        $gramos = $request->input('gramos');
-        $plantulas_estimadas = $request->input('plantulas_estimadas');
+    public function cargarCruzamientoMexico(
+        $proyectoOrRequest,
+        $usuario = null,
+        $cruzamiento_id = null,
+        $madre = null,
+        $padre = null,
+        $porcentaje_germinacion = null,
+        $gramos = null,
+        $plantulas_estimadas = null
+    ) {
+        if ($proyectoOrRequest instanceof Request) {
+            $proyecto = $proyectoOrRequest->input('proyecto');
+            $usuario = $proyectoOrRequest->input('usuario');
+            $cruzamiento_id = $proyectoOrRequest->input('cruzamiento_id');
+            $madre = $proyectoOrRequest->input('madre');
+            $padre = $proyectoOrRequest->input('padre');
+            $porcentaje_germinacion = $proyectoOrRequest->input('porcentaje_germinacion');
+            $gramos = $proyectoOrRequest->input('gramos');
+            $plantulas_estimadas = $proyectoOrRequest->input('plantulas_estimadas');
+        } else {
+            $proyecto = $proyectoOrRequest;
+        }
 
         $anoactual = date('Y');
 

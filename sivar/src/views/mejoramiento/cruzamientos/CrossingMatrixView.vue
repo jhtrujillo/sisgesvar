@@ -616,22 +616,35 @@ const recalculateMatrixViability = () => {
 
       // Restablecer el veto primero, borrando vetos previos inyectados por emasculacion o desemasculacion
       if (cell.causa_veto) {
-        cell.causa_veto = cell.causa_veto.replace(/\s*\|?\s*Incompatibilidad de sexo \(Ambos son Macho\)/, '');
-        cell.causa_veto = cell.causa_veto.replace(/\s*\|?\s*Incompatibilidad de sexo \(Ambas son Hembra\)/, '');
-        if (cell.causa_veto === 'Incompatibilidad de sexo (Ambos son Macho)' || cell.causa_veto === 'Incompatibilidad de sexo (Ambas son Hembra)' || cell.causa_veto === 'Cruce viable') {
-           cell.causa_veto = '';
+        cell.causa_veto = cell.causa_veto.replace(/\s*\|?\s*Incompatibilidad de sexo \(Ambos son Macho\)/g, '');
+        cell.causa_veto = cell.causa_veto.replace(/\s*\|?\s*Incompatibilidad de sexo \(Amb[oa]s son Hembra\)/g, '');
+        cell.causa_veto = cell.causa_veto.replace(/^[\s|]+|[\s|]+$/g, '');
+        if (
+          cell.causa_veto === 'Incompatibilidad de sexo (Ambos son Macho)' ||
+          cell.causa_veto === 'Incompatibilidad de sexo (Ambos son Hembra)' ||
+          cell.causa_veto === 'Incompatibilidad de sexo (Ambas son Hembra)' ||
+          cell.causa_veto === 'Cruce viable'
+        ) {
+          cell.causa_veto = '';
         }
       }
 
-      // Re-aplicar vetos
-      if (motherSex === 'Macho' && fatherSex === 'Macho') {
+      // Re-aplicar vetos (respetando siempre autogamia en la diagonal)
+      if (cell.varA === cell.varB) {
+        cell.viabilidad = false;
+        cell.emasculado = false;
+      } else if (motherSex === 'Macho' && fatherSex === 'Macho') {
          cell.viabilidad = false;
          cell.emasculado = false;
          cell.causa_veto = (cell.causa_veto && cell.causa_veto !== '' ? cell.causa_veto + ' | ' : '') + 'Incompatibilidad de sexo (Ambos son Macho)';
       } else if (motherSex === 'Hembra' && fatherSex === 'Hembra') {
          cell.viabilidad = false;
          cell.emasculado = false;
-         cell.causa_veto = (cell.causa_veto && cell.causa_veto !== '' ? cell.causa_veto + ' | ' : '') + 'Incompatibilidad de sexo (Ambas son Hembra)';
+         cell.causa_veto = (cell.causa_veto && cell.causa_veto !== '' ? cell.causa_veto + ' | ' : '') + 'Incompatibilidad de sexo (Ambos son Hembra)';
+      } else if (motherSex === 'Macho' && fatherSex === 'Hembra') {
+         cell.viabilidad = false;
+         cell.emasculado = false;
+         cell.causa_veto = (cell.causa_veto && cell.causa_veto !== '' ? cell.causa_veto + ' | ' : '') + 'Incompatibilidad de sexo (Ambos son Macho)';
       } else {
          if (!cell.causa_veto || cell.causa_veto.trim() === '') {
             cell.viabilidad = true;
@@ -894,6 +907,32 @@ watch([selectedMegaAmbiente, selectedCdCntble, selectedVariety], async ([newMega
             const caracterFiltro = localStorage.getItem("filtroCaracterIndividual");
       const pondProj = localStorage.getItem("selectedCdCntble") || "General";
       await MatrixCrossingStore.getMatrixCrossingList(activeProj, pondProj, newVariety, activeAmb, caracterFiltro);
+
+      // Restaurar variedades emasculadas antes de aplicar el borrador de celdas
+      emasculadasLocales.value.clear();
+      emasculadasOriginalData.value.clear();
+      const storedEmasc = localStorage.getItem(`sivarcc_draft_emasculadas_${activeProj}_${activeAmb}`);
+      if (storedEmasc) {
+        try {
+          const parsedEmasc = JSON.parse(storedEmasc);
+          if (Array.isArray(parsedEmasc) && parsedEmasc.length > 0) {
+            const flores = MatrixCrossingStore.matrixCrossingsFilter.flores || [];
+            parsedEmasc.forEach((varName: string) => {
+              if (!varName) return;
+              emasculadasLocales.value.add(varName);
+              const flor = flores.find((f: any) => f.vrdad === varName);
+              if (flor) {
+                emasculadasOriginalData.value.set(varName, { polen: flor.polen, sxo: flor.sxo });
+                flor.polen = 0;
+                flor.sxo = "Hembra";
+              }
+            });
+            recalculateMatrixViability();
+          }
+        } catch (e) {
+          console.warn("No se pudo restaurar borrador de emasculadas:", e);
+        }
+      }
 
       // Restaurar el borrador en O(N^2) en lugar de O(N^4) usando Map
       const storedDraft = localStorage.getItem(`sivarcc_draft_crossings_${activeProj}_${activeAmb}`);

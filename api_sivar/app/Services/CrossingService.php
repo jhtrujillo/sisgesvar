@@ -352,11 +352,51 @@ class CrossingService
         if (!$caracter) {
             return;
         }
-        if (strpos((string) $caracter, ',') !== false) {
-            $query->whereIn('floracion.id_crcter', explode(',', (string) $caracter));
-        } else {
-            $query->where('floracion.id_crcter', $caracter);
+        $rawIds = array_values(array_filter(array_map('trim', explode(',', (string) $caracter)), fn($v) => $v !== '' && is_numeric($v)));
+        if (empty($rawIds)) {
+            return;
         }
+
+        $expandedIds = array_map('intval', $rawIds);
+
+        // Cruzar nombres equivalentes entre proyecto_caracteres.id y caracteres.id_crcter
+        $nombresProy = DB::connection('sivar')->table('proyecto_caracteres')
+            ->whereIn('id', $expandedIds)
+            ->pluck('nombre')
+            ->map(fn($n) => mb_strtoupper(trim((string) $n)))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        if (!empty($nombresProy)) {
+            $idsCatalogo = DB::connection('sivar')->table('caracteres')
+                ->whereIn(DB::raw('UPPER(TRIM(nmbre_crcter))'), $nombresProy)
+                ->pluck('id_crcter')
+                ->map(fn($id) => (int) $id)
+                ->all();
+            $expandedIds = array_values(array_unique(array_merge($expandedIds, $idsCatalogo)));
+        }
+
+        $nombresCat = DB::connection('sivar')->table('caracteres')
+            ->whereIn('id_crcter', $expandedIds)
+            ->pluck('nmbre_crcter')
+            ->map(fn($n) => mb_strtoupper(trim((string) $n)))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        if (!empty($nombresCat)) {
+            $idsProy = DB::connection('sivar')->table('proyecto_caracteres')
+                ->whereIn(DB::raw('UPPER(TRIM(nombre))'), $nombresCat)
+                ->pluck('id')
+                ->map(fn($id) => (int) $id)
+                ->all();
+            $expandedIds = array_values(array_unique(array_merge($expandedIds, $idsProy)));
+        }
+
+        $query->whereIn('floracion.id_crcter', $expandedIds);
     }
 
     /**
@@ -946,9 +986,14 @@ class CrossingService
 
         if ($flor) {
             $id_flor = $flor->id_flrcion;
+            // Actualizar también la fecha al día actual para que entre en la ventana activa de la matriz y sugerencias
             DB::connection('sivar')->table('floracion')
                 ->where('id_flrcion', '=', $id_flor)
-                ->update(['id_pr' => $targetIdPrycto, 'bolsa_comun' => 0]);
+                ->update([
+                    'id_pr' => $targetIdPrycto,
+                    'bolsa_comun' => 0,
+                    'fcha' => $fechaf,
+                ]);
 
             return ['status' => true, 'message' => 'Flor asignada al proyecto con éxito'];
         }
