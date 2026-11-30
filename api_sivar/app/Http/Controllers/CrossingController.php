@@ -27,22 +27,30 @@ class CrossingController extends Controller
 
     public function generateMatrix(Request $request, $proyectos, $proyecto, $testigo, $ambiente = 'Semiseco', $caracter = null)
     {
+        set_time_limit(300);
+        ini_set('memory_limit', '1024M');
         \Log::info("Called generateMatrix: proyectos=$proyectos, ambiente=$ambiente, caracter=" . ($caracter ?: 'NULL'));
         return $this->crossingService->generateMatrix($proyectos, $proyecto, $testigo, $ambiente, $caracter);
     }
 
     public function suggestionCrossings(Request $request, $proyectos, $proyecto, $testigo, $ambiente)
     {
+        set_time_limit(300);
+        ini_set('memory_limit', '1024M');
         return $this->crossingService->suggestionCrossings($proyectos, $proyecto, $testigo, $ambiente);
     }
 
     public function sugerenciasCruzamientosBolsaComun(Request $request, $proyectos, $proyecto, $testigo, $ambiente)
     {
+        set_time_limit(300);
+        ini_set('memory_limit', '1024M');
         return $this->crossingService->sugerenciasCruzamientosBolsaComun($proyectos, $proyecto, $testigo, $ambiente);
     }
 
     public function suggestionCrossingsPerProject(Request $request, $proyectos, $proyecto, $testigo, $ambiente, $caracter = null)
     {
+        set_time_limit(300);
+        ini_set('memory_limit', '1024M');
         return $this->crossingService->suggestionCrossingsPerProject($proyectos, $proyecto, $testigo, $ambiente, $caracter);
     }
 

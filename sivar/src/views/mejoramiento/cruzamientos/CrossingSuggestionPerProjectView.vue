@@ -1442,7 +1442,7 @@ async function confirmarEnviarBolsaComun() {
   }
 }
 
-const ocultarInviables = ref(false); // Vista compacta limpia por defecto
+const ocultarInviables = ref(true); // Vista compacta limpia por defecto
 const isLoading = ref(false); // Ref para spinner de carga
 const showICHelp = ref(false);
 const isOptimizing = ref(false);
@@ -2481,10 +2481,12 @@ async function autoOptimizarFlores(silent: boolean | Event = false) {
 
     const m = row[0].varA;
 
-    // Actualizar la UI para mostrar la madre actual y forzar el repintado en pantalla a 60fps
-    optimizandoMadre.value = m;
-    // El doble requestAnimationFrame garantiza que Vue aplique los cambios al DOM y el navegador los dibuje
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    // Actualizar la UI para mostrar la madre actual y forzar el repintado en pantalla solo si no es silencioso
+    if (!isSilent) {
+      optimizandoMadre.value = m;
+      // El doble requestAnimationFrame garantiza que Vue aplique los cambios al DOM y el navegador los dibuje
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    }
 
     if (usadas.madre[m] === undefined) usadas.madre[m] = 0;
 

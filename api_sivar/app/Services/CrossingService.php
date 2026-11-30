@@ -28,6 +28,8 @@ class CrossingService
 
     public function calcularViabilidad($flores, $flores_PR, $flores_EIII, $ponderados, $testigo)
     {
+        ini_set('memory_limit', '1024M');
+        set_time_limit(300);
         // Indexar las flores regionales por nombre de variedad para una búsqueda exacta libre de bugs
         // --- KINSHIP FETCH BLOCK ---
         $allUniqueVars = [];
@@ -419,6 +421,8 @@ class CrossingService
 
     public function generateMatrix($proy, $proyecto, $testigo, $ambiente = 'Semiseco', $caracter = null)
     {
+        ini_set('memory_limit', '1024M');
+        set_time_limit(300);
         $fechaf = Carbon::today()->format('Y-m-d');
         $fechai = Carbon::yesterday()->format('Y-m-d');
         $proyectos = explode(",", $proy);
@@ -461,6 +465,8 @@ class CrossingService
 
     public function suggestionCrossings($proy, $proyecto, $testigo, $ambiente)
     {
+        ini_set('memory_limit', '1024M');
+        set_time_limit(300);
         $fechaf = Carbon::today()->format('Y-m-d');
         $fechai = Carbon::yesterday()->format('Y-m-d');
 
@@ -566,6 +572,8 @@ class CrossingService
 
     public function suggestionCrossingsPerProject($proy, $proyecto, $testigo, $ambiente, $caracter = null)
     {
+        ini_set('memory_limit', '1024M');
+        set_time_limit(300);
         \Log::info("Called suggestionCrossingsPerProject: proy=$proy, proyecto=$proyecto, ambiente=$ambiente, caracter=" . ($caracter ?? 'NULL'));
         $fechaf = Carbon::today()->format('Y-m-d');
         $fechai = Carbon::yesterday()->format('Y-m-d');
