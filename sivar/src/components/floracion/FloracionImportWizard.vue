@@ -232,7 +232,7 @@
                       class="w-full bg-white border border-slate-300 text-slate-800 text-xs rounded-lg px-3 py-2 focus:ring-2 focus:ring-cenicana focus:border-cenicana outline-none"
                     >
                       <option value="">-- Ignorar / No Mapear --</option>
-                      <option v-for="col in excelColumns" :key="col" :value="col">{{ col }}</option>
+                      <option v-for="(col, colIdx) in excelColumns" :key="colIdx + '_' + col" :value="col">{{ col }}</option>
                     </select>
                   </td>
                 </tr>
@@ -281,6 +281,106 @@
             </div>
           </div>
           
+          <!-- Confirmación de Variedades, Proyectos o Caracteres -->
+          <div v-else-if="varietyConflicts.length > 0 || projectConflicts.length > 0 || caracterConflicts.length > 0" class="space-y-4">
+            <div class="bg-amber-50 p-4 rounded-xl border border-amber-200 flex items-center justify-between">
+              <div>
+                <h5 class="text-sm font-bold text-amber-800">Confirmación de Nombres</h5>
+                <p class="text-xs text-amber-700 mt-0.5">El Excel tiene nombres que difieren o no coinciden exactamente con SIVAR. Seleccione el nombre correcto:</p>
+              </div>
+              <button
+                type="button"
+                @click="performValidation"
+                :disabled="hasUnresolvedConflicts"
+                class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold rounded-lg shadow-sm transition-colors shrink-0"
+              >
+                Confirmar y Validar
+              </button>
+            </div>
+
+            <!-- Proyectos no reconocidos -->
+            <div v-if="projectConflicts.length > 0" class="max-h-48 overflow-y-auto border border-slate-200 rounded-xl">
+              <table class="w-full text-left border-collapse">
+                <thead class="bg-slate-50 border-b border-slate-200 sticky top-0">
+                  <tr>
+                    <th class="px-4 py-2 text-[11px] font-bold text-slate-600 uppercase">Proyecto en Excel</th>
+                    <th class="px-4 py-2 text-[11px] font-bold text-slate-600 uppercase">Reemplazar por Proyecto en SIVAR</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 text-xs">
+                  <tr v-for="p in projectConflicts" :key="p.key" class="hover:bg-slate-50">
+                    <td class="px-4 py-2 font-semibold text-rose-700">{{ p.excel_name }}</td>
+                    <td class="px-4 py-2">
+                      <select
+                        v-model="projectResolutions[p.key]"
+                        class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-white focus:border-emerald-500 focus:outline-none"
+                      >
+                        <option value="">-- Seleccione proyecto válido --</option>
+                        <option v-for="validP in allValidProjects" :key="validP" :value="validP">{{ validP }}</option>
+                      </select>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <!-- Caracteres no reconocidos -->
+            <div v-if="caracterConflicts.length > 0" class="max-h-48 overflow-y-auto border border-slate-200 rounded-xl">
+              <table class="w-full text-left border-collapse">
+                <thead class="bg-slate-50 border-b border-slate-200 sticky top-0">
+                  <tr>
+                    <th class="px-4 py-2 text-[11px] font-bold text-slate-600 uppercase">Carácter en Excel</th>
+                    <th class="px-4 py-2 text-[11px] font-bold text-slate-600 uppercase">Reemplazar por Carácter en SIVAR</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 text-xs">
+                  <tr v-for="c in caracterConflicts" :key="c.key" class="hover:bg-slate-50">
+                    <td class="px-4 py-2 font-semibold text-rose-700">{{ c.excel_name }}</td>
+                    <td class="px-4 py-2">
+                      <select
+                        v-model="caracterResolutions[c.key]"
+                        class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-white focus:border-emerald-500 focus:outline-none"
+                      >
+                        <option value="">-- Seleccione carácter válido --</option>
+                        <option v-for="validC in allValidCaracteres" :key="validC" :value="validC">{{ validC }}</option>
+                      </select>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <!-- Variedades con diferencias -->
+            <div v-if="varietyConflicts.length > 0" class="max-h-64 overflow-y-auto border border-slate-200 rounded-xl">
+              <table class="w-full text-left border-collapse">
+                <thead class="bg-slate-50 border-b border-slate-200 sticky top-0">
+                  <tr>
+                    <th class="px-4 py-2 text-[11px] font-bold text-slate-600 uppercase">Vivero / Parcela</th>
+                    <th class="px-4 py-2 text-[11px] font-bold text-slate-600 uppercase">Excel</th>
+                    <th class="px-4 py-2 text-[11px] font-bold text-slate-600 uppercase">SIVAR</th>
+                    <th class="px-4 py-2 text-[11px] font-bold text-slate-600 uppercase">Usar nombre</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 text-xs">
+                  <tr v-for="c in varietyConflicts" :key="c.key" class="hover:bg-slate-50">
+                    <td class="px-4 py-2 font-semibold text-slate-700">{{ c.vivero }} (P. {{ c.parcela }})</td>
+                    <td class="px-4 py-2 text-slate-600">{{ c.excel_variedad }}</td>
+                    <td class="px-4 py-2 font-bold text-emerald-700">{{ c.sivar_variedad }}</td>
+                    <td class="px-4 py-2">
+                      <select
+                        v-model="varietyResolutions[c.key]"
+                        class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-white focus:border-emerald-500 focus:outline-none"
+                      >
+                        <option :value="c.sivar_variedad">SIVAR: {{ c.sivar_variedad }}</option>
+                        <option :value="c.excel_variedad">Excel: {{ c.excel_variedad }}</option>
+                      </select>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
           <div v-else-if="validationSuccess" class="bg-emerald-50 p-8 rounded-xl border border-emerald-200 text-center flex flex-col items-center">
             <div class="h-16 w-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mb-4 shadow-sm">
               <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" /></svg>
@@ -292,6 +392,15 @@
             <p v-if="ignoredRowsCount > 0" class="text-xs text-amber-700 bg-amber-50 px-4 py-2 rounded-lg mt-3 border border-amber-200">
               <span class="font-bold">Aviso:</span> Se saltaron silenciosamente <span class="font-bold">{{ ignoredRowsCount }}</span> filas (duplicados de fechas previas o viveros desmarcados).
             </p>
+            <label class="mt-4 inline-flex items-center gap-2 text-xs font-semibold text-slate-700 bg-slate-50 px-4 py-2.5 rounded-lg border border-slate-200 cursor-pointer hover:bg-slate-100 transition-colors">
+              <input
+                type="checkbox"
+                v-model="overwriteDuplicates"
+                @change="performValidation"
+                class="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+              />
+              <span>Sobrescribir registros existentes en las mismas fechas (borrar los viejos y cargar los nuevos)</span>
+            </label>
             <div class="mt-6 bg-white px-8 py-3.5 rounded-xl border border-emerald-200 shadow-sm font-mono font-bold text-slate-800 text-base">
               🌸 {{ validRowsCount }} flores listas para ingresar al inventario
             </div>
@@ -652,10 +761,11 @@ const submitQuickCreate = async () => {
 // Step 3: Mapeo de Columnas
 const excelColumns = ref<string[]>([]);
 const mappingConfig = {
-  vivero: { title: "Origen / ID Vivero", required: true, auto: ['origen', 'vivero', 'id vivero'] },
+  vivero: { title: "Origen / ID Vivero", required: true, auto: ['vivero', 'id vivero', 'origen'] },
   parcela: { title: "Parcela / Plot", required: true, auto: ['parcela', 'plot', 'numero parcela', 'no parcela'] },
   variedad: { title: "Variedad", required: true, auto: ['variedad', 'variedadmadre', 'clon', 'vrdad'] },
-  proyecto: { title: "Proyecto", required: false, auto: ['proyecto', 'caracter madre', 'caracter'] },
+  proyecto: { title: "Proyecto", required: false, auto: ['proyecto'] },
+  caracter: { title: "Carácter", required: false, auto: ['caracter', 'caracter madre', 'crcter'] },
   polen: { title: "% Polen / Viabilidad", required: true, auto: ['%polen', 'polen', 'viabilidad'] },
   sexo: { title: "Sexo Botánico", required: false, auto: ['sexo', 'flor'] },
   flores: { title: "Cantidad de Flores", required: false, auto: ['flores', 'cantidad', 'flor'] },
@@ -691,9 +801,18 @@ watch(selectedSheet, (newSheet) => {
 // Step 4: Validaciones & Finalizar
 const isValidating = ref(false);
 const validationErrors = ref<any[]>([]);
+const varietyConflicts = ref<any[]>([]);
+const varietyResolutions = ref<Record<string, string>>({});
+const projectConflicts = ref<any[]>([]);
+const projectResolutions = ref<Record<string, string>>({});
+const allValidProjects = ref<string[]>([]);
+const caracterConflicts = ref<any[]>([]);
+const caracterResolutions = ref<Record<string, string>>({});
+const allValidCaracteres = ref<string[]>([]);
 const validationSuccess = ref(false);
 const validRowsCount = ref(0);
 const ignoredRowsCount = ref(0);
+const overwriteDuplicates = ref(false);
 const totalRowsCount = ref(0);
 
 const performValidation = async () => {
@@ -707,13 +826,48 @@ const performValidation = async () => {
     formData.append('sheet_name', selectedSheet.value);
     formData.append('mapping', JSON.stringify(mapping.value));
     formData.append('viveros_mapping', JSON.stringify(viverosMapping.value));
+    formData.append('overwrite_duplicates', overwriteDuplicates.value ? '1' : '0');
+    formData.append('variety_resolutions', JSON.stringify(varietyResolutions.value));
+    formData.append('project_resolutions', JSON.stringify(projectResolutions.value));
+    formData.append('caracter_resolutions', JSON.stringify(caracterResolutions.value));
     
     const [response, error] = await api.postWithImages(urls.API_FLORACION_VALIDATE, formData);
     if (error) throw error;
     
     if (response.data.errors && response.data.errors.length > 0) {
       validationErrors.value = response.data.errors;
+    } else if (
+      (response.data.varietyConflicts && response.data.varietyConflicts.length > 0) ||
+      (response.data.projectConflicts && response.data.projectConflicts.length > 0) ||
+      (response.data.caracterConflicts && response.data.caracterConflicts.length > 0)
+    ) {
+      varietyConflicts.value = response.data.varietyConflicts || [];
+      projectConflicts.value = response.data.projectConflicts || [];
+      caracterConflicts.value = response.data.caracterConflicts || [];
+      allValidProjects.value = response.data.allProjects || [];
+      allValidCaracteres.value = response.data.allCaracteres || [];
+
+      const resMap: Record<string, string> = { ...varietyResolutions.value };
+      for (const c of varietyConflicts.value) {
+        if (!resMap[c.key]) resMap[c.key] = c.sivar_variedad;
+      }
+      varietyResolutions.value = resMap;
+
+      const pMap: Record<string, string> = { ...projectResolutions.value };
+      for (const p of projectConflicts.value) {
+        if (pMap[p.key] === undefined) pMap[p.key] = "";
+      }
+      projectResolutions.value = pMap;
+
+      const cMap: Record<string, string> = { ...caracterResolutions.value };
+      for (const c of caracterConflicts.value) {
+        if (cMap[c.key] === undefined) cMap[c.key] = "";
+      }
+      caracterResolutions.value = cMap;
     } else {
+      varietyConflicts.value = [];
+      projectConflicts.value = [];
+      caracterConflicts.value = [];
       validationSuccess.value = true;
       validRowsCount.value = response.data.validCount;
       ignoredRowsCount.value = response.data.ignoredCount || 0;
@@ -736,6 +890,10 @@ const submitImport = async () => {
     formData.append('sheet_name', selectedSheet.value);
     formData.append('mapping', JSON.stringify(mapping.value));
     formData.append('viveros_mapping', JSON.stringify(viverosMapping.value));
+    formData.append('overwrite_duplicates', overwriteDuplicates.value ? '1' : '0');
+    formData.append('variety_resolutions', JSON.stringify(varietyResolutions.value));
+    formData.append('project_resolutions', JSON.stringify(projectResolutions.value));
+    formData.append('caracter_resolutions', JSON.stringify(caracterResolutions.value));
     
     const [response, error] = await api.postWithImages(urls.API_FLORACION_EXECUTE, formData);
     if (error) throw error;
@@ -778,6 +936,19 @@ const nextStep = () => {
   }
 };
 
+const hasUnresolvedConflicts = computed(() => {
+  for (const p of projectConflicts.value) {
+    if (!projectResolutions.value[p.key]) return true;
+  }
+  for (const c of caracterConflicts.value) {
+    if (!caracterResolutions.value[c.key]) return true;
+  }
+  for (const v of varietyConflicts.value) {
+    if (!varietyResolutions.value[v.key]) return true;
+  }
+  return false;
+});
+
 const close = () => {
   step.value = 1;
   file.value = null;
@@ -785,6 +956,13 @@ const close = () => {
   detectedViveros.value = [];
   viverosMapping.value = {};
   validationErrors.value = [];
+  varietyConflicts.value = [];
+  varietyResolutions.value = {};
+  projectConflicts.value = [];
+  projectResolutions.value = {};
+  caracterConflicts.value = [];
+  caracterResolutions.value = {};
+  overwriteDuplicates.value = false;
   validationSuccess.value = false;
   emit('close');
 };

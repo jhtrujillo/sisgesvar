@@ -59,6 +59,7 @@
         </div>
       </div>
 
+
       <!-- Ayuda del Índice Combinado -->
       <div v-if="tipoMapaCalor === 'ic'" class="mb-4 mt-2 no-print">
         <button
@@ -99,6 +100,7 @@
           </div>
         </div>
       </div>
+
 
       
       <!-- Pestañas (Tabs) -->
@@ -152,6 +154,22 @@
         <!-- Botones de Acción y Filtro -->
         <div class="flex items-center space-x-2 justify-end">
           <button
+            @click="showFlexibilizarPanel = !showFlexibilizarPanel"
+            class="flex items-center px-3 py-1 text-[11px] font-bold rounded-lg transition-all duration-200 border cursor-pointer"
+            :class="
+              relaxedRules.size > 0
+                ? 'bg-amber-500 border-amber-500 text-white shadow-sm hover:bg-amber-600'
+                : showFlexibilizarPanel
+                  ? 'bg-amber-50 border-amber-300 text-amber-800'
+                  : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+            "
+          >
+            <span>Flexibilizar Filtros</span>
+            <span v-if="relaxedRules.size > 0" class="ml-1.5 px-1.5 py-0.2 bg-white/25 rounded-full text-[10px]">
+              {{ relaxedRules.size }}
+            </span>
+          </button>
+          <button
             @click="isExternalFlowersModalOpen = true"
             class="flex items-center px-3 py-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg shadow-sm transition-all duration-200 cursor-pointer"
           >
@@ -180,6 +198,48 @@
             </svg>
             {{ ocultarInviables ? "Ver Inviables" : "Ocultar Inviables" }}
           </button>
+        </div>
+      </div>
+
+      <!-- Panel de Flexibilización de Filtros -->
+      <div v-if="showFlexibilizarPanel" class="mb-4 p-4 rounded-xl bg-amber-50/70 border border-amber-200 space-y-3">
+        <div class="flex items-center justify-between">
+          <div>
+            <h4 class="text-xs font-bold text-amber-900 uppercase tracking-wide">Flexibilizar Restricciones de Viabilidad</h4>
+            <p class="text-[11px] text-amber-700 mt-0.5">Marca las reglas que deseas ignorar temporalmente para habilitar más cruces en la matriz:</p>
+          </div>
+          <button
+            v-if="relaxedRules.size > 0"
+            type="button"
+            @click="resetRelaxedRules"
+            class="px-2.5 py-1 text-[11px] font-bold text-amber-800 bg-white hover:bg-amber-100 border border-amber-300 rounded-lg transition-colors cursor-pointer"
+          >
+            Restaurar estrictos
+          </button>
+        </div>
+        <div v-if="availableVetoRules.length === 0" class="text-xs text-amber-700">
+          No hay restricciones activas que flexibilizar en esta matriz.
+        </div>
+        <div v-else class="flex flex-wrap gap-2">
+          <label
+            v-for="rule in availableVetoRules"
+            :key="rule.causa"
+            class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer transition-colors"
+            :class="
+              relaxedRules.has(rule.causa)
+                ? 'bg-amber-600 text-white border-amber-600 shadow-sm'
+                : 'bg-white text-slate-700 border-slate-200 hover:border-amber-300'
+            "
+          >
+            <input
+              type="checkbox"
+              :checked="relaxedRules.has(rule.causa)"
+              @change="toggleRelaxedRule(rule.causa)"
+              class="h-3.5 w-3.5 rounded border-slate-300 text-amber-600 focus:ring-amber-500"
+            />
+            <span>{{ rule.causa }}</span>
+            <span class="text-[10px] opacity-75">({{ rule.count }})</span>
+          </label>
         </div>
       </div>
 
@@ -354,6 +414,7 @@
           </div>
         </div>
       </div>
+
     </div>
 
     
@@ -414,6 +475,7 @@
           </table>
         </div>
       </div>
+
       <!-- Fin Contenido Estadisticas -->
 
     <!-- Botones de Navegación -->
@@ -505,6 +567,7 @@
           </div>
         </div>
       </div>
+
     </div>
 </div>
 </template>
@@ -821,6 +884,71 @@ const statsResumen = computed(() => {
   };
 });
 
+// State for Flexibilizar Filtros
+const showFlexibilizarPanel = ref(false);
+const relaxedRules = ref<Set<string>>(new Set());
+
+const availableVetoRules = computed(() => {
+  const viabilidad = MatrixCrossingStore.matrixCrossingsFilter.viabilidad;
+  if (!viabilidad || !Array.isArray(viabilidad)) return [];
+  const counts: Record<string, number> = {};
+  viabilidad.forEach((row: any) => {
+    row.forEach((car: any) => {
+      if (!car || !car.varA || !car.varB) return;
+      const origV = car._orig_viabilidad !== undefined ? car._orig_viabilidad : car.viabilidad;
+      const origC = car._orig_causa !== undefined ? car._orig_causa : car.causa_veto;
+      if (origV || !origC) return;
+      origC.split(" | ").forEach((c: string) => {
+        const clean = c.trim();
+        if (!clean) return;
+        counts[clean] = (counts[clean] || 0) + 1;
+      });
+    });
+  });
+  return Object.entries(counts)
+    .map(([causa, count]) => ({ causa, count }))
+    .sort((a, b) => b.count - a.count);
+});
+
+const applyRelaxedRules = () => {
+  const viabilidad = MatrixCrossingStore.matrixCrossingsFilter.viabilidad;
+  if (!viabilidad || !Array.isArray(viabilidad)) return;
+  viabilidad.forEach((row: any) => {
+    row.forEach((car: any) => {
+      if (!car) return;
+      if (car._orig_viabilidad === undefined) {
+        car._orig_viabilidad = !!car.viabilidad;
+        car._orig_causa = car.causa_veto || "";
+      }
+      if (car._orig_viabilidad) return;
+      const remaining = String(car._orig_causa || "")
+        .split(" | ")
+        .map((s: string) => s.trim())
+        .filter((s: string) => s && !relaxedRules.value.has(s));
+      if (remaining.length === 0) {
+        car.viabilidad = true;
+        car.causa_veto = "";
+      } else {
+        car.viabilidad = false;
+        car.causa_veto = remaining.join(" | ");
+      }
+    });
+  });
+};
+
+const toggleRelaxedRule = (causa: string) => {
+  const next = new Set(relaxedRules.value);
+  if (next.has(causa)) next.delete(causa);
+  else next.add(causa);
+  relaxedRules.value = next;
+  applyRelaxedRules();
+};
+
+const resetRelaxedRules = () => {
+  relaxedRules.value = new Set();
+  applyRelaxedRules();
+};
+
 // State for ExternalFlowersModal
 const isExternalFlowersModalOpen = ref(false);
 
@@ -903,6 +1031,9 @@ watch([selectedMegaAmbiente, selectedCdCntble, selectedVariety], async ([newMega
 
   if ((newMegaAmbiente || newCdCntble) && newVariety) {
     isLoading.value = true;
+    relaxedRules.value = new Set();
+    showFlexibilizarPanel.value = false;
+    sessionStorage.removeItem("sivarcc_relaxed_rules");
     try {
             const caracterFiltro = localStorage.getItem("filtroCaracterIndividual");
       const pondProj = localStorage.getItem("selectedCdCntble") || "General";
@@ -1110,6 +1241,7 @@ const submitCruzamientos = async () => {
   isNavigating.value = true;
   // Indicar al Paso 4 que viene desde Paso 3 para ejecutar la selección óptima de las mejores cruzas automáticamente
   sessionStorage.setItem("sivarcc_run_auto_optimize", "1");
+  sessionStorage.setItem("sivarcc_relaxed_rules", JSON.stringify(Array.from(relaxedRules.value)));
   localStorage.removeItem(`sivarcc_step4_selection_${selectedCdCntble.value}_${selectedMegaAmbiente.value}`);
   // Permite pintar inmediatamente el estado de carga y vaciar la tabla antes del cambio de ruta
   await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));

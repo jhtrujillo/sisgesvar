@@ -1734,6 +1734,37 @@ async function loadSuggestionCrossings() {
         }
       }
 
+      // 1.4 Aplicar reglas flexibilizadas desde el Paso 3
+      const rawRelaxed = sessionStorage.getItem("sivarcc_relaxed_rules");
+      if (rawRelaxed) {
+        try {
+          const relaxedList: string[] = JSON.parse(rawRelaxed);
+          if (Array.isArray(relaxedList) && relaxedList.length > 0) {
+            const relaxedSet = new Set(relaxedList);
+            for (let r = 0; r < rowsToProcess.length; r++) {
+              const row = rowsToProcess[r];
+              if (!row) continue;
+              for (let c = 0; c < row.length; c++) {
+                const car = row[c];
+                if (car && !car.original_viabilidad && car.causa_veto) {
+                  const remaining = String(car.causa_veto)
+                    .split(" | ")
+                    .map((s: string) => s.trim())
+                    .filter((s: string) => s && !relaxedSet.has(s));
+                  if (remaining.length === 0) {
+                    car.original_viabilidad = true;
+                    car.viabilidad = true;
+                    car.causa_veto = "";
+                  } else {
+                    car.causa_veto = remaining.join(" | ");
+                  }
+                }
+              }
+            }
+          }
+        } catch (e) {}
+      }
+
       // 1.5 Aplicar exclusiones/emasculaciones manuales traídas desde el Paso 3 sobre original_viabilidad
       const storedStep3Candidates = localStorage.getItem(matrixCandidateKey.value);
       if (storedStep3Candidates) {
@@ -2721,8 +2752,8 @@ async function autoOptimizarFlores(silent: boolean | Event = false, rawFilterDat
         memoCausa.set(key, causa);
       }
 
-      let isBiologicallyValid = car.original_viabilidad === true;
-      
+      let isBiologicallyValid = !ocultarInviables.value ? true : car.original_viabilidad === true;
+
       if (!permitirPolicruzamientos.value) {
         if (causa.includes("Incompatibilidad de sexo")) isBiologicallyValid = false;
         // Regla de polen de la interfaz: El padre DEBE tener polen > 20
@@ -2730,15 +2761,25 @@ async function autoOptimizarFlores(silent: boolean | Event = false, rawFilterDat
       } else {
         // En policruzamientos, ignorar vetos de sexo, forzando a true si el único problema era el sexo
         if (causa.includes("Incompatibilidad de sexo") && !causa.includes("excede límite") && !causa.includes("Restricción de Autogamia")) {
-           isBiologicallyValid = true;
+          isBiologicallyValid = true;
         }
       }
-      
+
       if (causa.includes("Restricción de Autogamia")) isBiologicallyValid = false;
-      if (causa.includes("Mismo pedigrí")) isBiologicallyValid = false;
-      if (causa.includes("Kinship")) isBiologicallyValid = false;
-      if (causa.includes("Distancia Genética")) isBiologicallyValid = false;
-      if (causa.includes("excede límite")) isBiologicallyValid = false;
+      if (ocultarInviables.value) {
+        if (causa.includes("Mismo pedigrí")) isBiologicallyValid = false;
+        if (causa.includes("Kinship")) isBiologicallyValid = false;
+        if (causa.includes("Distancia Genética")) isBiologicallyValid = false;
+        if (causa.includes("excede límite")) isBiologicallyValid = false;
+      } else {
+        // Si "Mostrar Inviables" está activo, respetar solo los filtros explícitos de Paso 4
+        if (aplicarKinship.value && Number(car?.kinship_score || 0) > Number(umbralKinship.value)) isBiologicallyValid = false;
+        if (aplicarDG.value) {
+          const dgRaw = getDistancia(m, p);
+          const dgNum = Number(dgRaw);
+          if (dgRaw === "NA" || isNaN(dgNum) || dgNum < Number(umbralDG.value)) isBiologicallyValid = false;
+        }
+      }
 
       if (m !== p && isBiologicallyValid) {
         crossesForMother.push({ car, val, varB: p });

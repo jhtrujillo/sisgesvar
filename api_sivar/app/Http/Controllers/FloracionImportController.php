@@ -57,7 +57,7 @@ class FloracionImportController extends Controller
     {
         set_time_limit(180);
         $request->validate([
-            'file' => 'required|file|mimes:xlsx,xls',
+            'file' => 'required|file',
             'sheet_name' => 'required|string'
         ]);
 
@@ -73,7 +73,7 @@ class FloracionImportController extends Controller
             $worksheet = $spreadsheet->getActiveSheet();
         }
 
-        $rows = $worksheet->toArray(null, false, false, false);
+        $rows = $this->worksheetToEvaluatedArray($worksheet);
         if (empty($rows)) {
             return response()->json(['error' => 'La hoja seleccionada está vacía.'], 400);
         }
@@ -191,7 +191,7 @@ class FloracionImportController extends Controller
     public function quickCreateVivero(Request $request)
     {
         $request->validate([
-            'file' => 'required|file|mimes:xlsx,xls',
+            'file' => 'required|file',
             'sheet_name' => 'required|string',
             'excel_vivero_name' => 'required|string',
             'identificador_unico' => 'required|string',
@@ -230,7 +230,7 @@ class FloracionImportController extends Controller
             $worksheet = $spreadsheet->getActiveSheet();
         }
 
-        $rows = $worksheet->toArray(null, false, false, false);
+        $rows = $this->worksheetToEvaluatedArray($worksheet);
         $header = array_map('trim', $rows[0]);
 
         $viveroColIdx = false;
@@ -361,7 +361,7 @@ class FloracionImportController extends Controller
         set_time_limit(300);
 
         $request->validate([
-            'file' => 'required|file|mimes:xlsx,xls',
+            'file' => 'required|file',
             'sheet_name' => 'required|string',
             'mapping' => 'required|string',
             'vivero_id' => 'nullable|integer',
@@ -372,6 +372,10 @@ class FloracionImportController extends Controller
         $sheetName = $request->sheet_name;
         $mapping = json_decode($request->mapping, true);
         $viverosMapping = $request->viveros_mapping ? json_decode($request->viveros_mapping, true) : [];
+        $overwriteDuplicates = filter_var($request->input('overwrite_duplicates', false), FILTER_VALIDATE_BOOLEAN);
+        $varietyResolutions = json_decode($request->input('variety_resolutions', '{}'), true) ?? [];
+        $projectResolutions = json_decode($request->input('project_resolutions', '{}'), true) ?? [];
+        $caracterResolutions = json_decode($request->input('caracter_resolutions', '{}'), true) ?? [];
 
         $distinctViveroIds = array_values(array_filter($viverosMapping));
         if ($viveroId) {
@@ -427,9 +431,35 @@ class FloracionImportController extends Controller
             $worksheet = $spreadsheet->getActiveSheet();
         }
 
-        $rows = $worksheet->toArray(null, false, false, false);
+        $rows = $this->worksheetToEvaluatedArray($worksheet);
         $header = array_map('trim', $rows[0]);
+        $proyectosLista = DB::connection('sivar')->table('remote_pg_sipro')
+            ->orderBy('nm_prycto')
+            ->pluck('nm_prycto')
+            ->unique()
+            ->values()
+            ->toArray();
+        $proyectosValidos = collect($proyectosLista)
+            ->mapWithKeys(fn($n) => [$this->normalizeVarietyName($n) => $n])
+            ->toArray();
+
+        $caracteresLista = DB::connection('sivar')->table('proyecto_caracteres')
+            ->pluck('nombre')
+            ->merge(DB::connection('sivar')->table('caracteres')->pluck('nmbre_crcter'))
+            ->map(fn($n) => trim((string)$n))
+            ->filter()
+            ->unique()
+            ->sort()
+            ->values()
+            ->toArray();
+        $caracteresValidos = collect($caracteresLista)
+            ->mapWithKeys(fn($n) => [$this->normalizeVarietyName($n) => $n])
+            ->toArray();
+
         $errors = [];
+        $varietyConflicts = [];
+        $projectConflicts = [];
+        $caracterConflicts = [];
         $validCount = 0;
         $ignoredCount = 0;
         $totalRows = count($rows) - 1;
@@ -445,7 +475,7 @@ class FloracionImportController extends Controller
             ->select('id_crcter', 'nmbre_crcter')
             ->get()
             ->mapWithKeys(function($c) {
-                return [strtolower(trim($c->nmbre_crcter)) => $c->id_crcter];
+                return [$this->normalizeVarietyName($c->nmbre_crcter) => $c->id_crcter];
             })
             ->toArray();
         $validCaracterIds = array_values($validCaracteresMap);
@@ -528,20 +558,38 @@ class FloracionImportController extends Controller
                 continue;
             } else {
                 $dbVariedad = $parcelasMap[$excelParcela];
-                // Si la parcela ya tenía variedad y es distinta a la del Excel
-                if ($dbVariedad !== null && strtolower(trim($dbVariedad)) !== strtolower(trim($excelVariedad))) {
-                    $errors[] = ['row' => $i + 1, 'message' => "Inconsistencia en Vivero {$vivero->identificador_unico}, Parcela {$excelParcela}: El Excel dice '{$excelVariedad}' pero SIVAR tiene registrada '{$dbVariedad}'."];
+                $resKey = $targetViveroId . '_' . $excelParcela;
+                // Si la parcela ya tenía variedad y es distinta a la del Excel, pedir confirmación al usuario
+                if ($dbVariedad !== null && strtolower(trim($dbVariedad)) !== strtolower(trim($excelVariedad)) && !isset($varietyResolutions[$resKey])) {
+                    $varietyConflicts[$resKey] = [
+                        'key' => $resKey,
+                        'vivero' => $vivero->identificador_unico,
+                        'parcela' => $excelParcela,
+                        'excel_variedad' => $excelVariedad,
+                        'sivar_variedad' => $dbVariedad
+                    ];
                     continue;
                 }
             }
 
-            // Validar proyecto / carácter (no bloqueante si es solo el nombre del carácter)
-            if ($proyectoNombre && $excelProyecto && trim($excelProyecto) !== '') {
-                $epLower = strtolower(trim($excelProyecto));
-                $pnLower = strtolower(trim($proyectoNombre));
-                // Si no coincide con el proyecto ni contiene palabras clave, verificar si es un carácter
-                if ($epLower !== $pnLower && !str_contains($pnLower, $epLower)) {
-                    // Permitir si es un carácter válido del proyecto
+            // Validar Proyecto contra remote_pg_sipro
+            if (!empty($excelProyecto)) {
+                $proyCheck = $projectResolutions[$excelProyecto] ?? $excelProyecto;
+                $normProy = $this->normalizeVarietyName($proyCheck);
+                if (!isset($proyectosValidos[$normProy])) {
+                    $projectConflicts[$excelProyecto] = ['key' => $excelProyecto, 'excel_name' => $excelProyecto];
+                    continue;
+                }
+            }
+
+            // Validar Carácter contra proyecto_caracteres / caracteres
+            $excelCaracter = ($colIndex['caracter'] ?? false) !== false && isset($row[$colIndex['caracter']]) ? trim($row[$colIndex['caracter']]) : null;
+            if (!empty($excelCaracter)) {
+                $carCheck = $caracterResolutions[$excelCaracter] ?? $excelCaracter;
+                $normCar = $this->normalizeVarietyName($carCheck);
+                if (!isset($caracteresValidos[$normCar])) {
+                    $caracterConflicts[$excelCaracter] = ['key' => $excelCaracter, 'excel_name' => $excelCaracter];
+                    continue;
                 }
             }
 
@@ -558,8 +606,13 @@ class FloracionImportController extends Controller
             }
 
             // Verificar duplicados en memoria
+            $resKey = $targetViveroId . '_' . $excelParcela;
+            if (isset($varietyResolutions[$resKey]) && trim($varietyResolutions[$resKey]) !== '') {
+                $excelVariedad = trim($varietyResolutions[$resKey]);
+            }
+
             $dupKey = $targetViveroId . '_' . $excelParcela . '_' . strtolower($excelVariedad) . '_' . $fechaParsed;
-            if (isset($existingDuplicates[$dupKey])) {
+            if (isset($existingDuplicates[$dupKey]) && !$overwriteDuplicates) {
                 $ignoredCount++;
                 continue;
             }
@@ -572,6 +625,11 @@ class FloracionImportController extends Controller
         }
 
         return response()->json([
+            'varietyConflicts' => array_values($varietyConflicts),
+            'projectConflicts' => array_values($projectConflicts),
+            'caracterConflicts' => array_values($caracterConflicts),
+            'allProjects' => $proyectosLista,
+            'allCaracteres' => $caracteresLista,
             'validCount' => $validCount,
             'ignoredCount' => $ignoredCount,
             'totalRows' => $totalRows
@@ -586,7 +644,7 @@ class FloracionImportController extends Controller
         set_time_limit(300);
 
         $request->validate([
-            'file' => 'required|file|mimes:xlsx,xls',
+            'file' => 'required|file',
             'sheet_name' => 'required|string',
             'mapping' => 'required|string',
             'vivero_id' => 'nullable|integer',
@@ -597,6 +655,10 @@ class FloracionImportController extends Controller
         $sheetName = $request->input('sheet_name');
         $mapping = json_decode($request->mapping, true);
         $viverosMapping = $request->viveros_mapping ? json_decode($request->viveros_mapping, true) : [];
+        $overwriteDuplicates = filter_var($request->input('overwrite_duplicates', false), FILTER_VALIDATE_BOOLEAN);
+        $varietyResolutions = json_decode($request->input('variety_resolutions', '{}'), true) ?? [];
+        $projectResolutions = json_decode($request->input('project_resolutions', '{}'), true) ?? [];
+        $caracterResolutions = json_decode($request->input('caracter_resolutions', '{}'), true) ?? [];
 
         $distinctViveroIds = array_values(array_filter($viverosMapping));
         if ($viveroId) {
@@ -638,7 +700,7 @@ class FloracionImportController extends Controller
             $worksheet = $spreadsheet->getActiveSheet();
         }
 
-        $rows = $worksheet->toArray(null, false, false, false);
+        $rows = $this->worksheetToEvaluatedArray($worksheet);
         $header = array_map('trim', $rows[0]);
 
         $colIndex = [];
@@ -652,7 +714,7 @@ class FloracionImportController extends Controller
             ->select('id_crcter', 'nmbre_crcter')
             ->get()
             ->mapWithKeys(function($c) {
-                return [strtolower(trim($c->nmbre_crcter)) => $c->id_crcter];
+                return [$this->normalizeVarietyName($c->nmbre_crcter) => $c->id_crcter];
             })
             ->toArray();
         $validCaracterIds = array_values($validCaracteresMap);
@@ -667,7 +729,18 @@ class FloracionImportController extends Controller
             })
             ->toArray();
 
+        $proyectosMap = DB::connection('sivar')->table('remote_pg_sipro')
+            ->select('id_prycto', 'nm_prycto')
+            ->get()
+            ->mapWithKeys(fn($p) => [$this->normalizeVarietyName($p->nm_prycto) => $p->id_prycto])
+            ->toArray();
+
+        $proyCaracteresMap = DB::connection('sivar')->table('proyecto_caracteres')
+            ->select('id', 'proyecto_id', 'nombre')
+            ->get();
+
         $inserts = [];
+        $deletedDupKeys = [];
         $now = Carbon::now();
 
         DB::connection('sivar')->beginTransaction();
@@ -715,24 +788,32 @@ class FloracionImportController extends Controller
             $vivero = $vData['vivero'];
             $pRecord = $vData['parcelas'][$excelParcela] ?? null;
 
-            // Si la parcela no tenía variedad asignada en la siembra, asignarla y vincularla ahora
-            if ($pRecord && empty($pRecord['variedad_id'])) {
+            $resKey = $targetViveroId . '_' . $excelParcela;
+            $hasExplicitVarResolution = isset($varietyResolutions[$resKey]) && trim($varietyResolutions[$resKey]) !== '';
+            if ($hasExplicitVarResolution) {
+                $excelVariedad = trim($varietyResolutions[$resKey]);
+            }
+
+            // Si la parcela no tenía variedad asignada o el usuario eligió actualizarla con otra variedad, asignarla y vincularla
+            if ($pRecord && (empty($pRecord['variedad_id']) || $hasExplicitVarResolution)) {
                 $varObj = DB::connection('sivar')->table('maestro_V_VIC_BG')
                     ->whereRaw('LOWER(TRIM(nm_vrdad)) = ?', [strtolower($excelVariedad)])
                     ->first();
                 $assignedVarId = $varObj ? $varObj->id_nm_vrdad : DB::connection('sivar')->table('maestro_V_VIC_BG')->insertGetId(['nm_vrdad' => $excelVariedad, 'fcha_edcion' => now()], 'id_nm_vrdad');
 
-                DB::connection('sivar')->table('vivero_parcelas')
-                    ->where('vivero_id', $targetViveroId)
-                    ->where('numero_parcela', $excelParcela)
-                    ->update([
-                        'variedad_id' => $assignedVarId,
-                        'id_plot_origen' => $vivero->identificador_unico . '-' . $excelParcela,
-                        'proyecto_id' => $vivero->proyecto_id,
-                        'updated_at' => now()
-                    ]);
-                $viverosCache[$targetViveroId]['parcelas'][$excelParcela]['variedad_id'] = $assignedVarId;
-                $pRecord = $viverosCache[$targetViveroId]['parcelas'][$excelParcela];
+                if (empty($pRecord['variedad_id']) || $pRecord['variedad_id'] != $assignedVarId) {
+                    DB::connection('sivar')->table('vivero_parcelas')
+                        ->where('vivero_id', $targetViveroId)
+                        ->where('numero_parcela', $excelParcela)
+                        ->update([
+                            'variedad_id' => $assignedVarId,
+                            'id_plot_origen' => $pRecord['id_plot_origen'] ?: ($vivero->identificador_unico . '-' . $excelParcela),
+                            'proyecto_id' => $vivero->proyecto_id,
+                            'updated_at' => now()
+                        ]);
+                    $viverosCache[$targetViveroId]['parcelas'][$excelParcela]['variedad_id'] = $assignedVarId;
+                    $pRecord = $viverosCache[$targetViveroId]['parcelas'][$excelParcela];
+                }
             }
 
             $plotIdOrigen = $pRecord ? $pRecord['id_plot_origen'] : ($vivero->identificador_unico . '-' . $excelParcela);
@@ -742,8 +823,8 @@ class FloracionImportController extends Controller
             if ($caracterId && !in_array($caracterId, $validCaracterIds)) {
                 $caracterId = null;
             }
-            if (!$caracterId && $excelProyecto && isset($validCaracteresMap[strtolower(trim($excelProyecto))])) {
-                $caracterId = $validCaracteresMap[strtolower(trim($excelProyecto))];
+            if (!$caracterId && !empty($excelProyecto) && isset($validCaracteresMap[$this->normalizeVarietyName($excelProyecto)])) {
+                $caracterId = $validCaracteresMap[$this->normalizeVarietyName($excelProyecto)];
             }
 
             $sexoIdx = $colIndex['sexo'] ?? false;
@@ -780,16 +861,60 @@ class FloracionImportController extends Controller
                 $fechaParsed = $now->format('Y-m-d');
             }
 
-            // Saltar si es duplicado en BD o dentro del mismo archivo Excel
+            // Saltar si ya existía previamente en BD (salvo sobrescritura), permitiendo múltiples filas de la misma parcela en el mismo Excel
             $dupKey = $targetViveroId . '_' . $excelParcela . '_' . strtolower($excelVariedad) . '_' . $fechaParsed;
             if (isset($existingDuplicates[$dupKey])) {
-                continue;
+                if (!$overwriteDuplicates) {
+                    continue;
+                }
+                if (!isset($deletedDupKeys[$dupKey])) {
+                    DB::connection('sivar')->table('floracion')
+                        ->where('id_smbra_cmpo', $targetViveroId)
+                        ->where('prcla', (int)$excelParcela)
+                        ->whereRaw('LOWER(TRIM(vrdad)) = ?', [strtolower($excelVariedad)])
+                        ->whereDate('fcha', $fechaParsed)
+                        ->delete();
+                    $deletedDupKeys[$dupKey] = true;
+                }
             }
-            $existingDuplicates[$dupKey] = true;
 
             $floresIdx = $colIndex['flores'] ?? false;
             $floresCantStr = $floresIdx !== false && isset($row[$floresIdx]) ? trim($row[$floresIdx]) : '1';
             $floresCant = is_numeric($floresCantStr) && (int)$floresCantStr > 0 ? (int)$floresCantStr : 1;
+
+            $rowProyectoId = $vivero->proyecto_id;
+            if (!empty($excelProyecto)) {
+                $resolvedProy = $projectResolutions[$excelProyecto] ?? $excelProyecto;
+                $normProy = $this->normalizeVarietyName($resolvedProy);
+                if (isset($proyectosMap[$normProy])) {
+                    $rowProyectoId = $proyectosMap[$normProy];
+                }
+            }
+
+            $parcelaUpdate = ['proyecto_id' => $rowProyectoId, 'updated_at' => $now];
+            $caracterColIdx = $colIndex['caracter'] ?? false;
+            $excelCaracter = $caracterColIdx !== false && isset($row[$caracterColIdx]) ? trim($row[$caracterColIdx]) : null;
+            $parcelaCaracterId = null;
+            $floracionCaracterId = $caracterId;
+            if (!empty($excelCaracter)) {
+                $resolvedCar = $caracterResolutions[$excelCaracter] ?? $excelCaracter;
+                $normCar = $this->normalizeVarietyName($resolvedCar);
+                if (isset($validCaracteresMap[$normCar])) {
+                    $floracionCaracterId = $validCaracteresMap[$normCar];
+                }
+                $matchedCar = $proyCaracteresMap->first(fn($c) => $c->proyecto_id == $rowProyectoId && $this->normalizeVarietyName($c->nombre) === $normCar)
+                    ?? $proyCaracteresMap->first(fn($c) => $this->normalizeVarietyName($c->nombre) === $normCar);
+                if ($matchedCar) {
+                    $parcelaCaracterId = $matchedCar->id;
+                }
+            }
+            if ($parcelaCaracterId) {
+                $parcelaUpdate['caracter_id'] = $parcelaCaracterId;
+            }
+            DB::connection('sivar')->table('vivero_parcelas')
+                ->where('vivero_id', $targetViveroId)
+                ->where('numero_parcela', $excelParcela)
+                ->update($parcelaUpdate);
 
             for ($k = 0; $k < $floresCant; $k++) {
                 $inserts[] = [
@@ -806,8 +931,8 @@ class FloracionImportController extends Controller
                     'vivero' => $vivero->identificador_unico,
                     'id_smbra_cmpo' => $vivero->id,
                     'estado' => '0',
-                    'id_pr' => $vivero->proyecto_id,
-                    'id_crcter' => $caracterId,
+                    'id_pr' => $rowProyectoId,
+                    'id_crcter' => $floracionCaracterId,
                     'usrio_edto' => auth()->id() ?? 1,
                     'fcha_edto' => $now
                 ];
@@ -829,5 +954,43 @@ class FloracionImportController extends Controller
             \Log::error('Error en executeImport floracion: ' . $e->getMessage());
             return response()->json(['success' => false, 'message' => 'Error durante la importación de floración.'], 500);
         }
+    }
+
+    /**
+     * Convierte una hoja de PhpSpreadsheet a arreglo evaluando fórmulas
+     * (prioriza el valor cacheado por Excel para soportar referencias externas como [2]Libro...).
+     */
+    private function worksheetToEvaluatedArray($worksheet): array
+    {
+        $rows = $worksheet->toArray(null, false, false, false);
+        foreach ($rows as $rIdx => $row) {
+            foreach ($row as $cIdx => $val) {
+                if (is_string($val) && str_starts_with(trim($val), '=')) {
+                    $colLetter = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($cIdx + 1);
+                    $cell = $worksheet->getCell($colLetter . ($rIdx + 1));
+                    $cached = $cell->getOldCalculatedValue();
+                    if ($cached !== null && $cached !== '') {
+                        $rows[$rIdx][$cIdx] = $cached;
+                    } else {
+                        try {
+                            $rows[$rIdx][$cIdx] = $cell->getCalculatedValue();
+                        } catch (\Throwable $e) {
+                            $rows[$rIdx][$cIdx] = null;
+                        }
+                    }
+                }
+            }
+        }
+        return $rows;
+    }
+
+    private function normalizeVarietyName(?string $name): string
+    {
+        $s = mb_strtolower(trim((string) $name), 'UTF-8');
+        return strtr($s, [
+            'á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u',
+            'ä' => 'a', 'ë' => 'e', 'ï' => 'i', 'ö' => 'o', 'ü' => 'u',
+            'ñ' => 'n'
+        ]);
     }
 }

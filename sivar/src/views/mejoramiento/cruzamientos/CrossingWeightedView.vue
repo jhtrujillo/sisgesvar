@@ -229,18 +229,18 @@
             <BaseButton
               variant="ghost"
               size="sm"
-              iconOnly
               @click="isHelpModalOpen = true"
-              class="text-emerald-500 hover:text-emerald-700"
+              class="text-emerald-600 hover:text-emerald-800 hover:bg-emerald-50 flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1.5 rounded-lg"
               title="Ver ayuda sobre el cálculo de ponderados"
             >
-              <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                 <path
                   stroke-linecap="round"
                   stroke-linejoin="round"
                   d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
                 />
               </svg>
+              <span>¿Qué significan estas columnas?</span>
             </BaseButton>
           </div>
           <div class="border border-slate-100 rounded-xl shadow-sm">
@@ -248,9 +248,9 @@
               <thead class="bg-slate-50">
                 <tr>
                   <th class="px-6 py-3 text-left text-xs font-bold uppercase tracking-wide text-slate-500 rounded-tl-xl">Nombre de la Característica</th>
-                  <th class="px-6 py-3 text-center text-xs font-bold uppercase tracking-wide text-slate-500">Nivel de Entrada</th>
-                  <th class="px-6 py-3 text-center text-xs font-bold uppercase tracking-wide text-slate-500">Valor Individual</th>
-                  <th class="px-6 py-3 text-center text-xs font-bold uppercase tracking-wide text-slate-500">Porcentaje (%)</th>
+                  <th class="px-6 py-3 text-center text-xs font-bold uppercase tracking-wide text-slate-500">Límite (Hembra + Macho)</th>
+                  <th class="px-6 py-3 text-center text-xs font-bold uppercase tracking-wide text-slate-500">Peso (VM)</th>
+                  <th class="px-6 py-3 text-center text-xs font-bold uppercase tracking-wide text-slate-500">Participación (%)</th>
                   <th class="px-6 py-3 text-right text-xs font-bold uppercase tracking-wide text-slate-500 rounded-tr-xl">Acción</th>
                 </tr>
               </thead>
@@ -259,19 +259,16 @@
                   <td class="whitespace-nowrap px-6 py-4 text-sm font-bold text-slate-700">
                     <div class="flex items-center">
                       {{ item.nombre }}
-                      <div class="relative group ml-2 flex items-center justify-center">
-                        <span class="text-slate-400 hover:text-emerald-600 cursor-help transition-colors">
-                          <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                          </svg>
-                        </span>
-                        <div
-                          class="absolute bottom-full left-0 mb-2 w-72 p-3 bg-slate-800 text-white text-xs font-medium leading-relaxed rounded-lg shadow-xl opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity z-50 whitespace-pre-wrap text-left z-[100]"
-                        >
-                          {{ getTooltipText(item.nombre) }}
-                          <div class="absolute top-full left-3 border-4 border-transparent border-t-slate-800"></div>
-                        </div>
-                      </div>
+                      <button
+                        type="button"
+                        @click="openRangosModal(item.nombre)"
+                        title="Ver rangos permitidos"
+                        class="ml-2 text-slate-400 hover:text-emerald-600 transition-colors focus:outline-none"
+                      >
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                          <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                        </svg>
+                      </button>
                     </div>
                   </td>
                   <td class="whitespace-nowrap px-6 py-4 text-center text-sm font-semibold text-slate-600">{{ item.nivel || "-" }}</td>
@@ -398,21 +395,27 @@
 
         <!-- Cuerpo del modal -->
         <div class="p-6 space-y-4 text-sm text-slate-600 leading-relaxed">
-          <p>Esta tabla permite configurar los parámetros que calcularán el <strong>Valor de Mérito</strong> de cada cruzamiento.</p>
+          <p>Esta tabla define las reglas de <strong>viabilidad</strong> y los pesos del <strong>Valor de Mérito (VM)</strong> para el proyecto y ambiente seleccionados.</p>
           <ul class="space-y-3 mt-3">
             <li class="flex items-start">
-              <span class="font-bold text-slate-700 min-w-[120px] mr-2">Nivel de Entrada:</span>
-              <span>El límite máximo (tolerancia) de la enfermedad u observación. Se utilizará para aplicar vetos fitosanitarios.</span>
-            </li>
-            <li class="flex items-start">
-              <span class="font-bold text-slate-700 min-w-[120px] mr-2">Valor Individual:</span>
-              <span>El peso o importancia base que el programa de mejoramiento asigna a esta característica.</span>
-            </li>
-            <li class="flex items-start">
-              <span class="font-bold text-slate-700 min-w-[120px] mr-2">Porcentaje (%):</span>
+              <span class="font-bold text-slate-700 min-w-[165px] mr-2">Límite (Hembra + Macho):</span>
               <span>
-                Es el impacto real relativo de la característica. Se calcula automáticamente dividiendo el <strong>Valor Individual</strong> de esta
-                característica entre la <strong>Suma Total</strong> de los valores individuales de toda la tabla.
+                Es el <strong>límite máximo</strong> permitido para que un cruce sea viable en esa característica. Se verifica que
+                <strong>Nota Hembra + Nota Macho &le; Límite</strong>; si lo supera, el cruce se marca como inviable.
+              </span>
+            </li>
+            <li class="flex items-start">
+              <span class="font-bold text-slate-700 min-w-[165px] mr-2">Peso (VM):</span>
+              <span>
+                Es el <strong>peso</strong> que multiplica la nota de cada característica al calcular el <strong>Valor de Mérito (VM)</strong>
+                (si es <code>0</code>, la característica no entra en el cálculo).
+              </span>
+            </li>
+            <li class="flex items-start">
+              <span class="font-bold text-slate-700 min-w-[165px] mr-2">Participación (%):</span>
+              <span>
+                Es solo informativo: muestra qué proporción real del peso total representa esa característica
+                (<code>Peso (VM) / Suma Total &times; 100</code>).
               </span>
             </li>
           </ul>
@@ -421,6 +424,59 @@
         <!-- Footer del modal -->
         <div class="flex justify-end items-center border-t border-slate-100 p-5 bg-slate-50">
           <BaseButton variant="primary" size="sm" @click="isHelpModalOpen = false"> Entendido </BaseButton>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal de Rangos Permitidos por Característica -->
+    <div
+      v-if="isRangosModalOpen && selectedRangosInfo"
+      class="fixed inset-0 flex items-center justify-center bg-slate-900/60 z-50 transition-opacity duration-300"
+      @click.self="isRangosModalOpen = false"
+    >
+      <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg mx-4 border border-slate-100 overflow-hidden">
+        <div class="flex justify-between items-center border-b border-slate-100 p-5 bg-slate-50">
+          <div class="flex items-center gap-2">
+            <h4 class="text-lg font-bold text-slate-800">{{ selectedRangosInfo.titulo }}</h4>
+            <span class="px-2.5 py-0.5 text-xs font-semibold rounded-full bg-emerald-100 text-emerald-700">
+              {{ selectedRangosInfo.escala }}
+            </span>
+          </div>
+          <BaseButton variant="ghost" size="sm" iconOnly @click="isRangosModalOpen = false" class="text-slate-400 hover:text-slate-600 text-xl font-bold"
+            >&times;</BaseButton
+          >
+        </div>
+
+        <div class="p-5 space-y-4 text-sm text-slate-600">
+          <p v-if="selectedRangosInfo.nota" class="text-xs text-slate-500 bg-amber-50 border border-amber-100 rounded-lg p-3">
+            {{ selectedRangosInfo.nota }}
+          </p>
+
+          <div v-if="selectedRangosInfo.filas.length > 0" class="border border-slate-100 rounded-xl overflow-hidden">
+            <table class="w-full text-sm">
+              <thead class="bg-slate-50 text-xs font-bold uppercase text-slate-500">
+                <tr>
+                  <th class="px-4 py-2.5 text-left">{{ selectedRangosInfo.colValor }}</th>
+                  <th v-if="selectedRangosInfo.tieneViabilidadSeparada" class="px-4 py-2.5 text-center">Nota Mérito</th>
+                  <th v-if="selectedRangosInfo.tieneViabilidadSeparada" class="px-4 py-2.5 text-center">Nota Viabilidad</th>
+                  <th v-else class="px-4 py-2.5 text-center">Nota</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100 bg-white">
+                <tr v-for="(fila, idx) in selectedRangosInfo.filas" :key="idx" class="hover:bg-slate-50/70">
+                  <td class="px-4 py-2 font-medium text-slate-700">{{ fila.rango }}</td>
+                  <td class="px-4 py-2 text-center font-bold text-emerald-700">{{ fila.nota }}</td>
+                  <td v-if="selectedRangosInfo.tieneViabilidadSeparada" class="px-4 py-2 text-center font-bold text-sky-700">
+                    {{ fila.notaViabilidad }}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="flex justify-end items-center border-t border-slate-100 p-4 bg-slate-50">
+          <BaseButton variant="primary" size="sm" @click="isRangosModalOpen = false"> Cerrar </BaseButton>
         </div>
       </div>
     </div>
@@ -506,6 +562,8 @@ const storedCdCntble = computed(() => localStorage.getItem("selectedCdCntble"));
 // Variables y estado para manejar el modal
 const isModalOpen = ref(false);
 const isHelpModalOpen = ref(false);
+const isRangosModalOpen = ref(false);
+const selectedRangosInfo = ref<any>(null);
 const proyecto = ref("");
 const nombre = ref("");
 const ponderado = ref("");
@@ -679,27 +737,104 @@ const ponderadosFiltrados = computed(() => {
   return parametizeWeightedCrossignStore.parametizeWeightedCrossingFilter.ponderados || [];
 });
 
-// Función para obtener la ayuda (tooltip) de cada característica según su lógica en el backend
-const getTooltipText = (nombre: string) => {
+const getRangosInfo = (nombre: string) => {
   const n = (nombre || "").toLowerCase();
 
-  const isEnfermedad = n.includes("roya") || n.includes("carb") || n.includes("mosaico") || n.includes("enfermedad");
-  const isRendimiento =
-    n.includes("tchm") || n.includes("sacarosa") || n.includes("diámetro") || n.includes("altura") || n.includes("poblaci") || n.includes("volcamiento");
-
-  if (isEnfermedad) {
-    return `Enfermedad (Doble Filtro de Sanidad):
-• ¿Qué significa el Nivel?: Es el "presupuesto" máximo de susceptibilidad permitido.
-• ¿Cómo se usa en el código?:
-  1. Individual: Si la Madre o el Padre superan solos este Nivel, se alerta con un Veto Fitosanitario.
-  2. Sumatoria: Internamente, si (Valor Madre + Valor Padre > Nivel), el cruce entero se marca como INVIABLE y se oculta. Esto evita cruzar dos parentales mediocres.`;
-  } else if (isRendimiento) {
-    return `Rendimiento (Viabilidad):
-• ¿Qué significa el Nivel?: Es el límite máximo de "deficiencia combinada" tolerada.
-• ¿Cómo se usa en el código?: El sistema compara a la Madre y al Padre contra el Testigo y les pone una nota interna (1=Excelente a 5=Malo). Luego suma ambas notas.
-Si (Nota Madre + Nota Padre > Nivel asignado), el cruce entero se marca como INVIABLE y se oculta. Por ej: Si pones 4, obligas a que no haya padres mediocres.`;
+  if (n.includes("mosaico") || n.includes("carb")) {
+    return {
+      titulo: nombre,
+      escala: "Escala 1 a 9",
+      pesoRango: "0 o mayor (0 = no cuenta)",
+      limiteRango: "2 a 18 (suma de notas)",
+      colValor: "Incidencia (%)",
+      tieneViabilidadSeparada: false,
+      nota: "Aplica igual para Valor de Mérito y Viabilidad. Menor nota es mejor.",
+      filas: [
+        { rango: "Hasta 2,00", nota: "1" },
+        { rango: "Entre 2,00 y 3,00", nota: "2" },
+        { rango: "Entre 3,00 y 5,00", nota: "3" },
+        { rango: "Entre 5,00 y 8,00", nota: "4" },
+        { rango: "Entre 8,00 y 11,00", nota: "5" },
+        { rango: "Entre 11,00 y 15,00", nota: "6" },
+        { rango: "Entre 15,00 y 22,00", nota: "7" },
+        { rango: "Entre 22,00 y 30,00", nota: "8" },
+        { rango: "Más de 30,00", nota: "9" }
+      ]
+    };
   }
-  return "Característica evaluable.\nEl Nivel define el umbral requerido para considerar el cruce viable.";
+
+  if (n.includes("roya")) {
+    return {
+      titulo: nombre,
+      escala: "Valor directo",
+      pesoRango: "0 o mayor (0 = no cuenta)",
+      limiteRango: "0 a 18 (suma de valores)",
+      colValor: "",
+      tieneViabilidadSeparada: false,
+      nota: "No usa tabla de rangos: el valor registrado (escala 0 a 9) entra directamente como nota.",
+      filas: []
+    };
+  }
+
+  if (n.includes("volcamiento")) {
+    return {
+      titulo: nombre,
+      escala: "Escala 1 a 5",
+      pesoRango: "0 o mayor (0 = no cuenta)",
+      limiteRango: "2 a 10 (suma de notas)",
+      colValor: "Valor directo",
+      tieneViabilidadSeparada: false,
+      nota: "Se evalúa con el valor directo (sin comparar con el testigo).",
+      filas: [
+        { rango: "Menos de 10,00", nota: "1" },
+        { rango: "10,00 a menos de 20,00", nota: "2" },
+        { rango: "20,00 a menos de 30,00", nota: "3" },
+        { rango: "30,00 a menos de 49,00", nota: "4" },
+        { rango: "49,00 o más", nota: "5" }
+      ]
+    };
+  }
+
+  if (n.includes("tchm")) {
+    return {
+      titulo: nombre,
+      escala: "Escala 1 a 5",
+      pesoRango: "0 o mayor (0 = no cuenta)",
+      limiteRango: "2 a 10 (suma de notas)",
+      colValor: "% frente al testigo",
+      tieneViabilidadSeparada: false,
+      nota: "Se calcula (valor variedad / valor testigo) × 100. 1 es excelente, 5 es bajo.",
+      filas: [
+        { rango: "120 % o más", nota: "1" },
+        { rango: "110 % a menos de 120 %", nota: "2" },
+        { rango: "95 % a menos de 110 %", nota: "3" },
+        { rango: "85 % a menos de 95 %", nota: "4" },
+        { rango: "Menos de 85 %", nota: "5" }
+      ]
+    };
+  }
+
+  return {
+    titulo: nombre,
+    escala: "Escala 1 a 5",
+    pesoRango: "0 o mayor (0 = no cuenta)",
+    limiteRango: "2 a 10 (suma de notas)",
+    colValor: "% frente al testigo",
+    tieneViabilidadSeparada: true,
+    nota: "Se calcula (valor variedad / valor testigo) × 100. Mérito y Viabilidad usan cortes ligeramente distintos.",
+    filas: [
+      { rango: "120 % o más", nota: "1", notaViabilidad: "1 (≥ 120 %)" },
+      { rango: "110 % a < 120 %", nota: "2", notaViabilidad: "2 (100 – 120 %)" },
+      { rango: "95 % a < 110 %", nota: "3", notaViabilidad: "3 (90 – 100 %)" },
+      { rango: "85 % a < 95 %", nota: "4", notaViabilidad: "4 (80 – 90 %)" },
+      { rango: "Menos de 85 %", nota: "5", notaViabilidad: "5 (< 80 %)" }
+    ]
+  };
+};
+
+const openRangosModal = (nombre: string) => {
+  selectedRangosInfo.value = getRangosInfo(nombre);
+  isRangosModalOpen.value = true;
 };
 
 // Cálculo del porcentaje ponderado

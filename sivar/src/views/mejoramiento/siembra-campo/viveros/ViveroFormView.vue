@@ -1754,6 +1754,11 @@ const getProyectoForPlot = (p: any) => {
   // Si la parcela está vacía (sin variedad), no mostramos proyecto
   if (!p.variedad_id && !p.variedad) return "N/A";
 
+  if (p.proyecto_id) {
+    const pry = proyectos.value.find((pry) => (pry.id_prycto || pry.id) == p.proyecto_id);
+    if (pry) return formatProjectName(pry);
+  }
+
   const caracterId = p.caracter_id || p.caracter?.id;
   if (caracterId) {
     const c = caracteres.value.find((car) => car.id == caracterId);
