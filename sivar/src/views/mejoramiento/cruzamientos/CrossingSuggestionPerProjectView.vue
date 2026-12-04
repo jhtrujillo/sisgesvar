@@ -2950,60 +2950,267 @@ async function exportarProgramacionExcel() {
     toast.warning("No hay datos para exportar.");
     return;
   }
-  
+
   const idPonderado = resumenCrucesGuardados.value[0].id_ponderados;
   try {
     toast.info("Generando Excel, por favor espera...");
     const response = await CrossingsService.getCrossingsByPonderado(idPonderado);
     const dbCrossings = response.data || [];
-    
+
     if (dbCrossings.length === 0) {
       toast.warning("No se encontraron registros en la base de datos para este proyecto.");
       return;
     }
-    
+
+    const filterData: any = SuggestionCrossingPerProjectStore.suggestionCrossingsPerProjectFilter || {};
+    const activeProj = selectedCdCntble.value || localStorage.getItem("lastSelectedCdCntble") || localStorage.getItem("selectedCdCntble") || "General";
+    const pondProj = localStorage.getItem("selectedCdCntble") || activeProj || "General";
+    const activeAmb = selectedMegaAmbiente.value || localStorage.getItem("selectedMegaAmbiente") || "Semiseco";
+    const activeTestigo = selectedVariety.value || localStorage.getItem("selectedVariety") || "N/D";
+    const caracterFiltro = localStorage.getItem("filtroCaracterIndividual") || "Todos";
+
+    if (!ParametizeWeightedStore.parametizeWeightedCrossingFilter || !ParametizeWeightedStore.parametizeWeightedCrossingFilter.ponderados) {
+      try {
+        await ParametizeWeightedStore.getParametizeWeightedCrossingList(pondProj, activeAmb);
+      } catch (_) {}
+    }
+    const ponderados = ParametizeWeightedStore.parametizeWeightedCrossingFilter?.ponderados || [];
+
+    // Mapa auxiliar variedad -> vivero desde las flores cargadas (útil también para autofecundaciones)
+    const varToViveroMap = new Map<string, string>();
+    (filterData.flores || []).forEach((f: any) => {
+      if (f?.vrdad && f?.vivero && !varToViveroMap.has(f.vrdad)) {
+        varToViveroMap.set(f.vrdad, String(f.vivero).trim());
+      }
+    });
+
+    const viverosSet = new Set<string>();
+    dbCrossings.forEach((c: any) => {
+      const vm = c.mdre_vivero || varToViveroMap.get(c.vrdad_mdre) || "";
+      const vp = c.pdre_vivero || varToViveroMap.get(c.vrdad_pdre1) || "";
+      if (vm) viverosSet.add(String(vm).trim());
+      if (vp) viverosSet.add(String(vp).trim());
+    });
+    const viverosList = Array.from(viverosSet);
+
     const workbook = new ExcelJS.Workbook();
+    workbook.creator = "SIVAR - Cenicaña";
+    workbook.created = new Date();
+
+    // =========================================================
+    // PESTAÑA 1: Programación de Cruzamientos
+    // =========================================================
     const sheet = workbook.addWorksheet("Programacion Cruzamientos");
-    
-    // Exact columns requested by user
-    sheet.addRow([
-      "Fecha_programacion", 
-      "Año", 
-      "Estacion", 
-      "Programa", 
-      "Cruzamiento", 
-      "VariedadMadre", 
-      "VariedadPadre", 
+
+    const headers = [
+      "Fecha_programacion",
+      "Año",
+      "Estacion",
+      "Programa",
+      "Cruzamiento",
+      "Tipo",
+      "Vivero_Madre",
+      "Parcela_Madre",
+      "Origen_Madre",
+      "VariedadMadre",
+      "Vivero_Padre",
+      "Parcela_Padre",
+      "Origen_Padre",
+      "VariedadPadre",
       "Cruce"
-    ]);
+    ];
+    const headerRow = sheet.addRow(headers);
+    headerRow.eachCell((cell) => {
+      cell.font = { bold: true, color: { argb: "FFFFFFFF" } };
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF047857" } };
+      cell.alignment = { vertical: "middle", horizontal: "center" };
+    });
 
     let cruzaId = 1;
-    const yearCode = new Date().getFullYear().toString().substring(2);
-    const dateFormatted = new Date().toISOString().split('T')[0];
+    const nowDate = new Date();
+    const yearCode = nowDate.getFullYear().toString().substring(2);
+    const dateFormatted = nowDate.toISOString().split("T")[0];
+    let totalBiparentales = 0;
+    let totalAutofecundaciones = 0;
 
-    dbCrossings.forEach(c => {
+    const varMetaMap = new Map<string, { vivero: string; parcela: any; origen: string }>();
+    dbCrossings.forEach((c: any) => {
+      if (c.vrdad_mdre && c.mdre_vivero && !varMetaMap.has(c.vrdad_mdre)) {
+        varMetaMap.set(c.vrdad_mdre, {
+          vivero: c.mdre_vivero,
+          parcela: c.mdre_prcla ?? "",
+          origen: c.mdre_origen || (c.mdre_prcla ? `${c.mdre_vivero}-${c.mdre_prcla}` : "")
+        });
+      }
+      if (c.vrdad_pdre1 && c.pdre_vivero && !varMetaMap.has(c.vrdad_pdre1)) {
+        varMetaMap.set(c.vrdad_pdre1, {
+          vivero: c.pdre_vivero,
+          parcela: c.pdre_prcla ?? "",
+          origen: c.pdre_origen || (c.pdre_prcla ? `${c.pdre_vivero}-${c.pdre_prcla}` : "")
+        });
+      }
+    });
+
+    dbCrossings.forEach((c: any) => {
       const cruzamientoCode = `${cruzaId}CNC${yearCode}`;
-      const cruce = `${c.vrdad_mdre} x ${c.vrdad_pdre1}`;
-      
-      const row = [
-        dateFormatted, // Fecha_programacion
-        yearCode, // Año
-        "EESA", // Estacion
-        "CNC", // Programa
-        cruzamientoCode, // Cruzamiento
-        c.vrdad_mdre || "", // VariedadMadre
-        c.vrdad_pdre1 || "", // VariedadPadre
-        cruce // Cruce
-      ];
-      sheet.addRow(row);
+      const isAuto = !c.vrdad_pdre1 || c.vrdad_mdre === c.vrdad_pdre1 || String(c.obsrvcnes || "").includes("AUTOFECUNDACIÓN");
+      if (isAuto) totalAutofecundaciones++;
+      else totalBiparentales++;
+
+      const metaMadre = varMetaMap.get(c.vrdad_mdre);
+      const vMadre = c.mdre_vivero || metaMadre?.vivero || varToViveroMap.get(c.vrdad_mdre) || c.pdre_vivero || "";
+      const madreParcela = c.mdre_prcla ?? metaMadre?.parcela ?? c.pdre_prcla ?? "";
+      const madreOrigen = c.mdre_origen || metaMadre?.origen || (vMadre && madreParcela ? `${vMadre}-${madreParcela}` : "");
+
+      const vPadre = isAuto ? vMadre : (c.pdre_vivero || varToViveroMap.get(c.vrdad_pdre1) || "");
+      const padreParcela = isAuto ? madreParcela : (c.pdre_prcla ?? "");
+      const padreOrigen = isAuto ? madreOrigen : (c.pdre_origen || (vPadre && padreParcela ? `${vPadre}-${padreParcela}` : ""));
+      const padreVariedad = isAuto ? (c.vrdad_pdre1 || c.vrdad_mdre || "") : (c.vrdad_pdre1 || "");
+      const cruce = isAuto ? `${c.vrdad_mdre} (Auto)` : `${c.vrdad_mdre} x ${c.vrdad_pdre1}`;
+
+      sheet.addRow([
+        dateFormatted,
+        yearCode,
+        "EESA",
+        "CNC",
+        cruzamientoCode,
+        isAuto ? "Autofecundación" : "Biparental",
+        vMadre,
+        madreParcela,
+        madreOrigen,
+        c.vrdad_mdre || "",
+        vPadre,
+        padreParcela,
+        padreOrigen,
+        padreVariedad,
+        cruce
+      ]);
       cruzaId++;
     });
+
+    sheet.columns.forEach((col) => {
+      let maxLen = 12;
+      col.eachCell?.({ includeEmpty: true }, (cell) => {
+        const len = cell.value ? String(cell.value).length : 0;
+        if (len > maxLen) maxLen = Math.min(len + 3, 38);
+      });
+      col.width = maxLen;
+    });
+
+    // =========================================================
+    // PESTAÑA 2: Parámetros y Contexto del Cruzamiento
+    // =========================================================
+    const metaSheet = workbook.addWorksheet("Parametros y Contexto");
+
+    const addSectionTitle = (title: string) => {
+      const r = metaSheet.addRow([title, ""]);
+      metaSheet.mergeCells(`A${r.number}:D${r.number}`);
+      r.getCell(1).font = { bold: true, size: 11, color: { argb: "FFFFFFFF" } };
+      r.getCell(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1E293B" } };
+      r.height = 20;
+    };
+
+    const addParamRow = (label: string, value: string | number) => {
+      const r = metaSheet.addRow([label, value]);
+      r.getCell(1).font = { bold: true, color: { argb: "FF334155" } };
+      r.getCell(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF8FAFC" } };
+      metaSheet.mergeCells(`B${r.number}:D${r.number}`);
+    };
+
+    let relaxedRulesList: string[] = [];
+    try {
+      const rawRel = sessionStorage.getItem("sivarcc_relaxed_rules");
+      if (rawRel) relaxedRulesList = JSON.parse(rawRel) || [];
+    } catch (_) {}
+
+    let emasculadasList: string[] = [];
+    try {
+      const rawEm = localStorage.getItem(emasculadasKey.value);
+      if (rawEm) emasculadasList = JSON.parse(rawEm) || [];
+    } catch (_) {}
+
+    addSectionTitle("1. PARÁMETROS GENERALES DE LA PROGRAMACIÓN");
+    addParamRow("Fecha y hora de exportación", nowDate.toLocaleString("es-CO"));
+    addParamRow("ID de Ponderado (Lote BD)", String(idPonderado));
+    addParamRow("Proyecto(s) seleccionado(s)", activeProj);
+    addParamRow("Proyecto base de ponderados", pondProj);
+    addParamRow("Vivero(s) de origen de las flores", viverosList.length > 0 ? viverosList.join(", ") : "No especificado en registro de flor");
+    addParamRow("Mega Ambiente evaluado", activeAmb);
+    addParamRow("Variedad Testigo", activeTestigo);
+    addParamRow(
+      "Ventana de floración consultada",
+      filterData.fecha_i && filterData.fecha_f ? `${filterData.fecha_i} a ${filterData.fecha_f}` : dateFormatted
+    );
+    addParamRow("Filtro de carácter", caracterFiltro);
+
+    metaSheet.addRow([]);
+    addSectionTitle("2. FILTROS Y REGLAS APLICADAS");
+    addParamRow("Criterio de optimización / Mapa de calor", tipoMapaCalor.value === "ic" ? "Índice Combinado (60% VM + 40% DG)" : "Distancia Genética (DG)");
+    addParamRow("Policruzamientos permitidos", permitirPolicruzamientos.value ? "Sí" : "No");
+    addParamRow("Incluir cruces inviables en vista", !ocultarInviables.value ? "Sí (Mostrar inviables activo)" : "No (Solo viables)");
+    addParamRow("Filtro Distancia Genética mínima", aplicarDG.value ? `Activo (>= ${umbralDG.value})` : "Inactivo");
+    addParamRow("Filtro Parentesco (Kinship) máximo", aplicarKinship.value ? `Activo (<= ${umbralKinship.value})` : "Por defecto BD (<= 0.125)");
+    addParamRow("Variedades emasculadas manualmente", emasculadasList.length > 0 ? emasculadasList.join(", ") : "Ninguna");
+    addParamRow("Reglas flexibilizadas (Paso 3)", relaxedRulesList.length > 0 ? relaxedRulesList.join(" | ") : "Ninguna (filtros estrictos)");
+
+    metaSheet.addRow([]);
+    addSectionTitle("3. RESUMEN DE RESULTADOS E INVENTARIO DE FLORES");
+    addParamRow("Total registros programados", dbCrossings.length);
+    addParamRow("Cruces biparentales", totalBiparentales);
+    addParamRow("Autofecundaciones de machos", totalAutofecundaciones);
+    addParamRow("Flores consumidas en cruces", totalFloresUsadas.value);
+    addParamRow("Flores libres restantes", totalFloresLibres.value);
+    addParamRow("Flores libres enviadas a Bolsa Común", floresEnviadasABolsa.value ? "Sí" : "No");
+
+    metaSheet.addRow([]);
+    addSectionTitle("4. PONDERADOS DE CARACTERÍSTICAS UTILIZADOS");
+    const pondHeader = metaSheet.addRow(["Característica", "Límite (Hembra + Macho)", "Peso (VM)", "Participación (%)"]);
+    pondHeader.eachCell((cell) => {
+      cell.font = { bold: true, color: { argb: "FFFFFFFF" } };
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF047857" } };
+      cell.alignment = { horizontal: "center" };
+    });
+    pondHeader.getCell(1).alignment = { horizontal: "left" };
+
+    const sumaPesos = ponderados.reduce((acc: number, curr: any) => acc + (Number(curr?.ponderado) || 0), 0);
+    ponderados.forEach((p: any) => {
+      const peso = Number(p?.ponderado) || 0;
+      const pct = sumaPesos > 0 ? ((peso / sumaPesos) * 100).toFixed(1) + "%" : "0.0%";
+      const r = metaSheet.addRow([p?.nombre || p?.equivalente || "", p?.nivel ?? "-", peso, pct]);
+      r.getCell(2).alignment = { horizontal: "center" };
+      r.getCell(3).alignment = { horizontal: "center" };
+      r.getCell(4).alignment = { horizontal: "center" };
+    });
+
+    metaSheet.getColumn(1).width = 36;
+    metaSheet.getColumn(2).width = 28;
+    metaSheet.getColumn(3).width = 18;
+    metaSheet.getColumn(4).width = 20;
+
+    // Construir nombre descriptivo del archivo con vivero, proyecto, ambiente, testigo y fecha
+    const sanitizeSlug = (str: string) =>
+      String(str || "")
+        .trim()
+        .replace(/\s+/g, "-")
+        .replace(/[^A-Za-z0-9_-]/g, "");
+
+    let viveroSlug = "SinVivero";
+    if (viverosList.length === 1) {
+      viveroSlug = sanitizeSlug(viverosList[0]);
+    } else if (viverosList.length > 1) {
+      viveroSlug = `${sanitizeSlug(viverosList[0])}_y_${viverosList.length - 1}mas`;
+    }
+    const proySlug = sanitizeSlug(activeProj);
+    const ambSlug = sanitizeSlug(activeAmb);
+    const testigoSlug = sanitizeSlug(activeTestigo);
+
+    const fileName = `Cruzamientos_${viveroSlug}_Proy-${proySlug}_${ambSlug}_Testigo-${testigoSlug}_${dateFormatted}.xlsx`;
 
     const buffer = await workbook.xlsx.writeBuffer();
     const blob = new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
     const link = document.createElement("a");
     link.href = URL.createObjectURL(blob);
-    link.download = `Programacion_Cruzamientos_${selectedCdCntble.value}.xlsx`;
+    link.download = fileName;
     link.click();
     toast.success("Excel descargado correctamente.");
   } catch (error) {

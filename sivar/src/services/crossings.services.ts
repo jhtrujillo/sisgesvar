@@ -105,6 +105,16 @@ async function devolverFlorABolsaComun(variedadKey: string, proyecto: string): P
   return await api.get(url, {}, true);
 }
 
+async function vaciarBolsaComun(): Promise<any> {
+  const url = `${urls.API_URL}crossing/programming/vaciar_bolsa_comun`;
+  return await api.post(url, {}, true);
+}
+
+async function vaciarTodasLasFlores(): Promise<any> {
+  const url = `${urls.API_URL}crossing/programming/vaciar_todas_flores`;
+  return await api.post(url, {}, true);
+}
+
 const CrossingsService = {
   getCrossingsList,
   getCrossingInitialData,
@@ -121,7 +131,9 @@ const CrossingsService = {
   enviarFloresLibresABolsaComun,
   getFloresOtrosProyectos,
   enviarFlorAProyecto,
-  devolverFlorABolsaComun
+  devolverFlorABolsaComun,
+  vaciarBolsaComun,
+  vaciarTodasLasFlores
 };
 
 export default CrossingsService;

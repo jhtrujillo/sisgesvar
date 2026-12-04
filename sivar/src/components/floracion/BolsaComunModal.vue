@@ -190,19 +190,29 @@
       </div>
 
       <!-- Footer -->
-      <div class="px-6 py-4 border-t border-slate-100 bg-slate-50 flex justify-end gap-3 shrink-0">
-        <button @click="closeModal" type="button" class="px-4 py-2 text-xs font-semibold text-slate-600 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl transition-all shadow-sm">
-          Cancelar
-        </button>
-        <button 
-          @click="submit" 
-          :disabled="isSubmitting || !isValid" 
-          type="button" 
-          class="px-5 py-2 text-xs font-bold text-white bg-cenicana hover:bg-cenicana-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl transition-all shadow-sm flex items-center"
+      <div class="px-6 py-4 border-t border-slate-100 bg-slate-50 flex justify-between items-center gap-3 shrink-0">
+        <button
+          @click="handleVaciarBolsa"
+          :disabled="isSubmitting"
+          type="button"
+          class="px-3.5 py-2 text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 hover:bg-rose-100 disabled:opacity-50 rounded-xl transition-all"
         >
-          <svg v-if="isSubmitting" class="animate-spin -ml-1 mr-2 h-4 w-4 text-white" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg>
-          Confirmar Envío
+          Vaciar Bolsa Común
         </button>
+        <div class="flex items-center gap-3">
+          <button @click="closeModal" type="button" class="px-4 py-2 text-xs font-semibold text-slate-600 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl transition-all shadow-sm">
+            Cancelar
+          </button>
+          <button 
+            @click="submit" 
+            :disabled="isSubmitting || !isValid" 
+            type="button" 
+            class="px-5 py-2 text-xs font-bold text-white bg-cenicana hover:bg-cenicana-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl transition-all shadow-sm flex items-center"
+          >
+            <svg v-if="isSubmitting" class="animate-spin -ml-1 mr-2 h-4 w-4 text-white" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg>
+            Confirmar Envío
+          </button>
+        </div>
       </div>
     </div>
   </div>
@@ -226,6 +236,23 @@ const emit = defineEmits(['close', 'success']);
 const toast = useToast();
 
 const isSubmitting = ref(false);
+
+const handleVaciarBolsa = async () => {
+  if (!window.confirm('¿Está seguro de vaciar la bolsa común? Todas las flores disponibles en bolsa común regresarán a su proyecto original.')) {
+    return;
+  }
+  isSubmitting.value = true;
+  try {
+    const res = await CrossingsService.vaciarBolsaComun();
+    toast.success(res?.data?.message || 'Bolsa común vaciada correctamente.');
+    emit('success');
+    closeModal();
+  } catch (error: any) {
+    toast.error(error?.response?.data?.message || 'Error al vaciar la bolsa común.');
+  } finally {
+    isSubmitting.value = false;
+  }
+};
 const queryProject = ref('');
 const queryCharacter = ref('');
 const queryFilter = ref('');

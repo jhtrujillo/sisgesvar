@@ -132,6 +132,39 @@ class CrossingController extends Controller
             return response()->json(['message' => $result['message']], 404);
         }
     }
+
+    public function vaciarBolsaComun(Request $request)
+    {
+        $updated = \Illuminate\Support\Facades\DB::connection('sivar')
+            ->table('floracion')
+            ->where('bolsa_comun', 1)
+            ->where('estado', 0)
+            ->update(['bolsa_comun' => 0]);
+
+        return response()->json([
+            'status' => true,
+            'count' => $updated,
+            'message' => $updated > 0
+                ? "Se vació la bolsa común ({$updated} flores devueltas a su proyecto)."
+                : 'La bolsa común ya se encontraba vacía.'
+        ]);
+    }
+
+    public function vaciarTodasLasFlores(Request $request)
+    {
+        $updated = \Illuminate\Support\Facades\DB::connection('sivar')
+            ->table('floracion')
+            ->where('estado', 0)
+            ->update(['estado' => 1, 'bolsa_comun' => 0]);
+
+        return response()->json([
+            'status' => true,
+            'count' => $updated,
+            'message' => $updated > 0
+                ? "Se vaciaron {$updated} flores disponibles en todos los proyectos."
+                : 'No había flores disponibles para vaciar.'
+        ]);
+    }
     public function criteriosBancoGermoplasma(Request $request)
     {
         $bg = "";
@@ -163,6 +196,7 @@ class CrossingController extends Controller
 
     public function guardarCruzamiento(Request $request, $madre = null, $padres = null, $observaciones = null, $idPonderado = null, $proyectos = null, $autofecundado = null)
     {
+        set_time_limit(180);
         $crossings = $request->input('crossings');
 
         $usuario = auth('api')->user();
@@ -530,8 +564,8 @@ class CrossingController extends Controller
             ->where('cruzamientos.id_ponderados', $idPonderado)
             ->select(
                 'cruzamientos.*',
-                'f_mdre.vivero as mdre_vivero', 'f_mdre.lte as mdre_lte', 'f_mdre.prcla as mdre_prcla', 'f_mdre.polen as mdre_polen',
-                'f_pdre.vivero as pdre_vivero', 'f_pdre.lte as pdre_lte', 'f_pdre.prcla as pdre_prcla', 'f_pdre.polen as pdre_polen'
+                'f_mdre.vivero as mdre_vivero', 'f_mdre.lte as mdre_lte', 'f_mdre.prcla as mdre_prcla', 'f_mdre.polen as mdre_polen', 'f_mdre.grpo as mdre_origen', 'f_mdre.fcha as mdre_fecha_flor',
+                'f_pdre.vivero as pdre_vivero', 'f_pdre.lte as pdre_lte', 'f_pdre.prcla as pdre_prcla', 'f_pdre.polen as pdre_polen', 'f_pdre.grpo as pdre_origen', 'f_pdre.fcha as pdre_fecha_flor'
             )
             ->get();
         return response()->json($cruzamientos);

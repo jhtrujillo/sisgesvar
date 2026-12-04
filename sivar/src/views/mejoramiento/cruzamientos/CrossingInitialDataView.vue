@@ -123,10 +123,10 @@ onMounted(async () => {
   await crossingInitialDataStore.getCrossingInitialDataList();
   crossingInitialData.value = crossingInitialDataStore.crossingInitialDataList;
 
-  // Mapeo para concatenar los valores de 'cd_cntble' y 'nm_prycto'
-  mappedCrossingInitialData.value = crossingInitialData.value.map((item) => ({
+  // Mapeo para concatenar los valores de 'cd_cntble', 'nm_prycto' y cantidad de flores disponibles
+  mappedCrossingInitialData.value = crossingInitialData.value.map((item: any) => ({
     ...item,
-    combinedValue: `${item.cd_cntble} - ${item.nm_prycto}`
+    combinedValue: `${item.cd_cntble} - ${item.nm_prycto} (${item.total_flores ?? item.numero ?? 0} flores)`
   }));
 
   // Cargar el valor almacenado en local storage (si existe)

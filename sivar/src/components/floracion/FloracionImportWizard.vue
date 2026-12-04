@@ -325,9 +325,9 @@
             </div>
 
             <!-- Caracteres no reconocidos -->
-            <div v-if="caracterConflicts.length > 0" class="max-h-48 overflow-y-auto border border-slate-200 rounded-xl">
+            <div v-if="caracterConflicts.length > 0" class="overflow-visible border border-slate-200 rounded-xl">
               <table class="w-full text-left border-collapse">
-                <thead class="bg-slate-50 border-b border-slate-200 sticky top-0">
+                <thead class="bg-slate-50 border-b border-slate-200">
                   <tr>
                     <th class="px-4 py-2 text-[11px] font-bold text-slate-600 uppercase">Carácter en Excel</th>
                     <th class="px-4 py-2 text-[11px] font-bold text-slate-600 uppercase">Reemplazar por Carácter en SIVAR</th>
@@ -337,13 +337,37 @@
                   <tr v-for="c in caracterConflicts" :key="c.key" class="hover:bg-slate-50">
                     <td class="px-4 py-2 font-semibold text-rose-700">{{ c.excel_name }}</td>
                     <td class="px-4 py-2">
-                      <select
-                        v-model="caracterResolutions[c.key]"
-                        class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-white focus:border-emerald-500 focus:outline-none"
-                      >
-                        <option value="">-- Seleccione carácter válido --</option>
-                        <option v-for="validC in allValidCaracteres" :key="validC" :value="validC">{{ validC }}</option>
-                      </select>
+                      <div class="relative">
+                        <input
+                          type="text"
+                          v-model="caracterResolutions[c.key]"
+                          @focus="openCaracterDropdown = c.key"
+                          @input="openCaracterDropdown = c.key"
+                          @blur="closeCaracterDropdownDelayed"
+                          placeholder="Escriba o seleccione carácter válido..."
+                          class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-white focus:border-emerald-500 focus:outline-none"
+                        />
+                        <ul
+                          v-if="openCaracterDropdown === c.key"
+                          class="absolute left-0 right-0 top-full mt-1 max-h-48 overflow-y-auto bg-white border border-slate-200 rounded-lg shadow-lg z-50 divide-y divide-slate-100"
+                        >
+                          <li
+                            v-for="validC in filteredCaracteres(caracterResolutions[c.key])"
+                            :key="validC"
+                            @mousedown.prevent="selectCaracter(c.key, validC)"
+                            class="px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-emerald-50 hover:text-emerald-800 cursor-pointer"
+                          >
+                            {{ validC }}
+                          </li>
+                          <li
+                            v-if="!allValidCaracteres.some(v => v.toLowerCase() === (caracterResolutions[c.key] || c.excel_name).trim().toLowerCase())"
+                            @mousedown.prevent="selectCaracter(c.key, (caracterResolutions[c.key] || c.excel_name).trim())"
+                            class="px-3 py-2 text-xs font-bold text-emerald-700 bg-emerald-50/70 hover:bg-emerald-100 cursor-pointer"
+                          >
+                            + Crear nuevo carácter: "{{ (caracterResolutions[c.key] || c.excel_name).trim() }}"
+                          </li>
+                        </ul>
+                      </div>
                     </td>
                   </tr>
                 </tbody>
@@ -392,6 +416,14 @@
             <p v-if="ignoredRowsCount > 0" class="text-xs text-amber-700 bg-amber-50 px-4 py-2 rounded-lg mt-3 border border-amber-200">
               <span class="font-bold">Aviso:</span> Se saltaron silenciosamente <span class="font-bold">{{ ignoredRowsCount }}</span> filas (duplicados de fechas previas o viveros desmarcados).
             </p>
+            <div v-if="missingPlotsSummary.length > 0" class="mt-4 w-full max-w-xl text-left bg-blue-50 border border-blue-200 rounded-xl p-3.5 text-xs text-blue-900">
+              <p class="font-bold mb-1.5">Estructura de parcelas a completar automáticamente al importar:</p>
+              <ul class="list-disc pl-5 space-y-1 text-[11px] text-blue-800">
+                <li v-for="mp in missingPlotsSummary" :key="mp.vivero_id">
+                  <span class="font-bold">{{ mp.vivero }}</span>: se completará la secuencia <span class="font-mono font-bold">1..{{ mp.new_total }}</span> (tenía {{ mp.current_total }} registradas; {{ mp.new_plots_count }} parcelas nuevas con floración en este archivo).
+                </li>
+              </ul>
+            </div>
             <label class="mt-4 inline-flex items-center gap-2 text-xs font-semibold text-slate-700 bg-slate-50 px-4 py-2.5 rounded-lg border border-slate-200 cursor-pointer hover:bg-slate-100 transition-colors">
               <input
                 type="checkbox"
@@ -499,8 +531,51 @@
               <input v-model="quickViveroForm.suerte" type="text" placeholder="2B" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs focus:border-cenicana outline-none" />
             </div>
             <div>
-              <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Consecutivo</label>
+              <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Consecutivo Vivero (N°)</label>
               <input v-model="quickViveroForm.consecutivo" type="text" placeholder="41" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs focus:border-cenicana outline-none" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Total Parcelas (1..N)</label>
+              <input v-model.number="quickViveroForm.total_parcelas" type="number" min="1" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs font-semibold focus:border-cenicana outline-none" />
+              <span v-if="quickViveroTarget?.max_parcela" class="text-[10px] text-slate-500 mt-0.5 block">
+                Máx. en Excel: #{{ quickViveroTarget.max_parcela }} ({{ quickViveroTarget.distinct_parcelas_count || 0 }} con flor)
+              </span>
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Capacidad Máx. Lote</label>
+              <input v-model.number="quickViveroForm.capacidad_maxima" type="number" min="1" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs font-semibold focus:border-cenicana outline-none" />
+              <span class="text-[10px] text-slate-500 mt-0.5 block">Viveros permitidos si el lote es nuevo</span>
+            </div>
+          </div>
+
+          <div v-if="quickViveroTarget?.sample_origen" class="bg-emerald-50/70 p-2.5 rounded-lg border border-emerald-200 text-[11px] text-emerald-800">
+            <strong>ID Plot Origen detectado:</strong> <span class="font-mono">{{ quickViveroTarget.sample_origen }}</span>
+          </div>
+
+          <!-- Confirmación si el lote está lleno o el vivero ya existe con datos -->
+          <div v-if="quickCreatePendingConfirm" class="p-3.5 rounded-xl bg-amber-50 border border-amber-300 space-y-2.5">
+            <p class="text-xs font-semibold text-amber-900 leading-relaxed">
+              {{ quickCreatePendingConfirm.message }}
+            </p>
+            <div class="flex justify-end gap-2">
+              <button
+                type="button"
+                @click="quickCreatePendingConfirm = null"
+                class="px-3 py-1.5 rounded-lg border border-amber-300 bg-white text-amber-800 font-bold text-[11px] hover:bg-amber-100"
+              >
+                No, editar datos
+              </button>
+              <button
+                type="button"
+                @click="submitQuickCreate(quickCreatePendingConfirm.action)"
+                :disabled="isCreatingVivero"
+                class="px-3.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] shadow-sm disabled:opacity-50"
+              >
+                Sí, confirmar y proceder
+              </button>
             </div>
           </div>
 
@@ -518,7 +593,8 @@
         <div class="p-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
           <button @click="showQuickCreateModal = false" class="px-4 py-2 text-slate-600 font-bold uppercase text-xs hover:bg-slate-200 rounded-lg">Cancelar</button>
           <button
-            @click="submitQuickCreate"
+            v-if="!quickCreatePendingConfirm"
+            @click="submitQuickCreate()"
             :disabled="isCreatingVivero || !quickViveroForm.proyecto_id || !quickViveroForm.identificador_unico"
             class="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold uppercase text-xs rounded-lg shadow-md flex items-center gap-1.5 disabled:opacity-50"
           >
@@ -670,6 +746,7 @@ const scanViveros = async () => {
 const showQuickCreateModal = ref(false);
 const isCreatingVivero = ref(false);
 const quickViveroTarget = ref<any>(null);
+const quickCreatePendingConfirm = ref<{ action: string; message: string } | null>(null);
 const quickViveroForm = ref({
   identificador_unico: '',
   proyecto_id: null as number | null,
@@ -677,51 +754,75 @@ const quickViveroForm = ref({
   hacienda: 'La Aurora',
   suerte: '',
   consecutivo: '',
+  total_parcelas: 10,
+  capacidad_maxima: 1,
   fecha_siembra: new Date().toISOString().substring(0, 10)
 });
 
 const openQuickCreate = (v: any) => {
   quickViveroTarget.value = v;
-  
-  // Parsear sugerencias del nombre (ej. MY2026-La Aurora2B-41)
-  let cleanId = v.excel_name.replace(/\s+/g, '_');
-  let ing = 'MY';
-  let hda = 'La Aurora';
-  let suerte = '2B';
-  let consecutivo = '1';
+  quickCreatePendingConfirm.value = null;
 
-  if (v.excel_name.includes('EESA')) {
-    ing = 'CN';
-    hda = 'EESA';
-    suerte = '5';
-  } else if (v.excel_name.includes('Aurora2B')) {
-    suerte = '2B';
-  } else if (v.excel_name.includes('Aurora2A')) {
-    suerte = '2A';
-  }
+  const ing = v.suggested_ingenio || (v.excel_name.includes('EESA') ? 'CN' : 'MY');
+  const hda = v.suggested_hacienda || (v.excel_name.includes('EESA') ? 'EESA' : 'La Aurora');
+  const suerte = v.suggested_suerte || (v.excel_name.includes('EESA') ? '2' : '2B');
+  let consecutivo = v.suggested_consecutivo || '1';
 
-  const parts = v.excel_name.split('-');
-  if (parts.length > 1) {
+  const parts = String(v.excel_name || '').split('-');
+  if (!v.suggested_consecutivo && parts.length > 1) {
     const last = parts[parts.length - 1];
     if (/^\d+$/.test(last)) {
       consecutivo = last;
     }
   }
 
+  // Construir identificador limpio oficial si viene sin guion entre hacienda y suerte (ej. CN2025-EESA2-37 -> CN2025-EESA-2-37)
+  const yearMatch = String(v.excel_name || '').match(/^[A-Za-z]{2}(\d{4})/);
+  const yearStr = yearMatch ? yearMatch[1] : new Date().getFullYear().toString();
+  const hdaSlug = hda === '620' ? 'La_Aurora' : hda.replace(/\s+/g, '_');
+  const cleanId = `${ing}${yearStr}-${hdaSlug}-${suerte}-${consecutivo}`;
+
+  const defaultProy = v.suggested_proyecto_id
+    || (allProyectos.value.length ? allProyectos.value[0].id_prycto : null);
+
+  const todayIso = new Date().toISOString().substring(0, 10);
+  const defaultFechaSiembra = yearStr !== todayIso.substring(0, 4) ? `${yearStr}-${todayIso.substring(5)}` : todayIso;
+
   quickViveroForm.value = {
     identificador_unico: cleanId,
-    proyecto_id: allProyectos.value.length ? allProyectos.value[0].id_prycto : null,
+    proyecto_id: defaultProy,
     ingenio: ing,
     hacienda: hda,
     suerte: suerte,
     consecutivo: consecutivo,
-    fecha_siembra: new Date().toISOString().substring(0, 10)
+    total_parcelas: Number(v.max_parcela) > 0 ? Number(v.max_parcela) : 10,
+    capacidad_maxima: 1,
+    fecha_siembra: defaultFechaSiembra
   };
 
   showQuickCreateModal.value = true;
 };
 
-const submitQuickCreate = async () => {
+watch(
+  [
+    () => quickViveroForm.value.ingenio,
+    () => quickViveroForm.value.hacienda,
+    () => quickViveroForm.value.suerte,
+    () => quickViveroForm.value.consecutivo
+  ],
+  ([ing, hda, suerte, cons]) => {
+    if (!showQuickCreateModal.value) return;
+    quickCreatePendingConfirm.value = null;
+    const yearMatch = String(quickViveroForm.value.identificador_unico || quickViveroTarget.value?.excel_name || '').match(/^[A-Za-z]{2}(\d{4})/);
+    const yearStr = yearMatch ? yearMatch[1] : new Date().getFullYear().toString();
+    const hdaSlug = hda === '620' ? 'La_Aurora' : String(hda || '').trim().replace(/\s+/g, '_');
+    if (ing && hdaSlug && suerte && cons) {
+      quickViveroForm.value.identificador_unico = `${String(ing).trim().toUpperCase()}${yearStr}-${hdaSlug}-${String(suerte).trim()}-${String(cons).trim()}`;
+    }
+  }
+);
+
+const submitQuickCreate = async (confirmAction?: string) => {
   if (!quickViveroForm.value.identificador_unico || !quickViveroForm.value.proyecto_id) {
     toast.warning("Debe ingresar el Identificador y seleccionar el Proyecto.");
     return;
@@ -739,20 +840,39 @@ const submitQuickCreate = async () => {
     formData.append('hacienda', quickViveroForm.value.hacienda);
     formData.append('suerte', quickViveroForm.value.suerte);
     formData.append('consecutivo', quickViveroForm.value.consecutivo);
+    formData.append('total_parcelas', String(quickViveroForm.value.total_parcelas || 1));
+    formData.append('capacidad_maxima', String(quickViveroForm.value.capacidad_maxima || 1));
     formData.append('fecha_siembra', quickViveroForm.value.fecha_siembra);
+    if (confirmAction) {
+      formData.append('confirm_action', confirmAction);
+    }
 
     const [response, error] = await api.postWithImages(urls.API_FLORACION_QUICK_CREATE, formData);
     if (error) throw error;
 
     const newVivero = response.data.vivero;
-    allSivarViveros.value.unshift(newVivero);
+    const existingIdx = allSivarViveros.value.findIndex((sv: any) => sv.id === newVivero.id);
+    if (existingIdx >= 0) {
+      allSivarViveros.value[existingIdx] = newVivero;
+    } else {
+      allSivarViveros.value.unshift(newVivero);
+    }
     viverosMapping.value[quickViveroTarget.value.excel_name] = newVivero.id;
 
     toast.success(response.data.message || "Vivero y parcelas creados exitosamente.");
+    quickCreatePendingConfirm.value = null;
     showQuickCreateModal.value = false;
   } catch (error: any) {
-    console.error("Error creando vivero:", error);
-    toast.error(error?.response?.data?.message || "Ocurrió un error al crear el vivero.");
+    const respData = error?.response?.data;
+    if (error?.response?.status === 409 && respData?.requires_confirmation) {
+      quickCreatePendingConfirm.value = {
+        action: respData.confirm_action,
+        message: respData.message
+      };
+    } else {
+      console.error("Error creando vivero:", error);
+      toast.error(respData?.message || "Ocurrió un error al crear el vivero.");
+    }
   } finally {
     isCreatingVivero.value = false;
   }
@@ -761,7 +881,8 @@ const submitQuickCreate = async () => {
 // Step 3: Mapeo de Columnas
 const excelColumns = ref<string[]>([]);
 const mappingConfig = {
-  vivero: { title: "Origen / ID Vivero", required: true, auto: ['vivero', 'id vivero', 'origen'] },
+  vivero: { title: "Vivero / Identificador", required: true, auto: ['vivero', 'id vivero', 'origen'] },
+  id_plot_origen: { title: "ID Plot Origen", required: false, auto: ['origen', 'id plot origen', 'id_plot_origen'] },
   parcela: { title: "Parcela / Plot", required: true, auto: ['parcela', 'plot', 'numero parcela', 'no parcela'] },
   variedad: { title: "Variedad", required: true, auto: ['variedad', 'variedadmadre', 'clon', 'vrdad'] },
   proyecto: { title: "Proyecto", required: false, auto: ['proyecto'] },
@@ -808,7 +929,26 @@ const projectResolutions = ref<Record<string, string>>({});
 const allValidProjects = ref<string[]>([]);
 const caracterConflicts = ref<any[]>([]);
 const caracterResolutions = ref<Record<string, string>>({});
+const openCaracterDropdown = ref<string | null>(null);
+
+const filteredCaracteres = (query?: string) => {
+  const q = (query || "").trim().toLowerCase();
+  if (!q) return allValidCaracteres.value;
+  return allValidCaracteres.value.filter((item) => item.toLowerCase().includes(q));
+};
+
+const selectCaracter = (key: string, value: string) => {
+  caracterResolutions.value[key] = value;
+  openCaracterDropdown.value = null;
+};
+
+const closeCaracterDropdownDelayed = () => {
+  setTimeout(() => {
+    openCaracterDropdown.value = null;
+  }, 150);
+};
 const allValidCaracteres = ref<string[]>([]);
+const missingPlotsSummary = ref<any[]>([]);
 const validationSuccess = ref(false);
 const validRowsCount = ref(0);
 const ignoredRowsCount = ref(0);
@@ -844,6 +984,7 @@ const performValidation = async () => {
       varietyConflicts.value = response.data.varietyConflicts || [];
       projectConflicts.value = response.data.projectConflicts || [];
       caracterConflicts.value = response.data.caracterConflicts || [];
+      missingPlotsSummary.value = response.data.missingPlotsSummary || [];
       allValidProjects.value = response.data.allProjects || [];
       allValidCaracteres.value = response.data.allCaracteres || [];
 
@@ -868,6 +1009,7 @@ const performValidation = async () => {
       varietyConflicts.value = [];
       projectConflicts.value = [];
       caracterConflicts.value = [];
+      missingPlotsSummary.value = response.data.missingPlotsSummary || [];
       validationSuccess.value = true;
       validRowsCount.value = response.data.validCount;
       ignoredRowsCount.value = response.data.ignoredCount || 0;
@@ -962,6 +1104,7 @@ const close = () => {
   projectResolutions.value = {};
   caracterConflicts.value = [];
   caracterResolutions.value = {};
+  missingPlotsSummary.value = [];
   overwriteDuplicates.value = false;
   validationSuccess.value = false;
   emit('close');

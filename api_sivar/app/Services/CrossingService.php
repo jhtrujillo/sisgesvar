@@ -955,35 +955,41 @@ class CrossingService
         $fechai = Carbon::today()->subDays(60)->format('Y-m-d');
 
         // Resolve target project id_prycto if cd_cntble was passed
-        $targetProj = DB::connection('sivar')->table('remote_pg_sipro')
-            ->where('cd_cntble', $proyecto)
-            ->orWhere('id_prycto', $proyecto)
-            ->first();
+        $targetProjQuery = DB::connection('sivar')->table('remote_pg_sipro')
+            ->whereRaw('CAST(cd_cntble AS TEXT) = ?', [(string)$proyecto]);
+        if (is_numeric($proyecto)) {
+            $targetProjQuery->orWhere('id_prycto', (int)$proyecto);
+        }
+        $targetProj = $targetProjQuery->first();
         $targetIdPrycto = $targetProj ? $targetProj->id_prycto : $proyecto;
 
         $idPrOrigin = str_replace("9999", "", $var[1] ?? '');
         $idCrcter = $var[2] ?? null;
         $vrdadName = $var[0] ?? '';
 
-        $query = DB::connection('sivar')->table('floracion')
-            ->whereBetween('floracion.fcha', array($fechai, $fechaf))
+        $baseQuery = DB::connection('sivar')->table('floracion')
             ->where('floracion.estado', '=', '0')
             ->where('floracion.vrdad', '=', $vrdadName);
 
-        if ($idCrcter) {
-            $query->where('floracion.id_crcter', '=', $idCrcter);
+        if ((int)$bolsa === 1) {
+            $baseQuery->where('floracion.bolsa_comun', 1);
+        } else {
+            $baseQuery->whereBetween('floracion.fcha', array($fechai, $fechaf));
+            if ($idPrOrigin !== '') {
+                $baseQuery->where('floracion.id_pr', '=', $idPrOrigin);
+            }
+            $baseQuery->where('floracion.bolsa_comun', 0);
         }
 
-        if ((int)$bolsa === 1) {
-            $query->where('floracion.bolsa_comun', 1);
-        } else {
-            if ($idPrOrigin !== '') {
-                $query->where('floracion.id_pr', '=', $idPrOrigin);
-            }
-            $query->where('floracion.bolsa_comun', 0);
+        $query = clone $baseQuery;
+        if ($idCrcter && is_numeric($idCrcter)) {
+            $query->where('floracion.id_crcter', '=', (int)$idCrcter);
         }
 
         $flor = $query->first();
+        if (!$flor && (int)$bolsa === 1 && $idCrcter && is_numeric($idCrcter)) {
+            $flor = $baseQuery->first();
+        }
 
         if ($flor) {
             $id_flor = $flor->id_flrcion;
