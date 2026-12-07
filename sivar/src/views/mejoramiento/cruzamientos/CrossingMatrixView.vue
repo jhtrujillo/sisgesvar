@@ -952,17 +952,83 @@ const resetRelaxedRules = () => {
 // State for ExternalFlowersModal
 const isExternalFlowersModalOpen = ref(false);
 
+const restoreMatrixLocalState = (activeProj: string, activeAmb: string) => {
+  // 1. Restaurar variedades emasculadas antes de aplicar el borrador de celdas
+  emasculadasLocales.value.clear();
+  emasculadasOriginalData.value.clear();
+  const storedEmasc = localStorage.getItem(`sivarcc_draft_emasculadas_${activeProj}_${activeAmb}`);
+  if (storedEmasc) {
+    try {
+      const parsedEmasc = JSON.parse(storedEmasc);
+      if (Array.isArray(parsedEmasc) && parsedEmasc.length > 0) {
+        const flores = MatrixCrossingStore.matrixCrossingsFilter.flores || [];
+        parsedEmasc.forEach((varName: string) => {
+          if (!varName) return;
+          emasculadasLocales.value.add(varName);
+          const flor = flores.find((f: any) => f.vrdad === varName);
+          if (flor) {
+            emasculadasOriginalData.value.set(varName, { polen: flor.polen, sxo: flor.sxo });
+            flor.polen = 0;
+            flor.sxo = "Hembra";
+          }
+        });
+        recalculateMatrixViability();
+      }
+    } catch (e) {
+      console.warn("No se pudo restaurar borrador de emasculadas:", e);
+    }
+  }
+
+  // 2. Reaplicar reglas flexibilizadas si el usuario tenía alguna activa
+  if (relaxedRules.value.size > 0) {
+    applyRelaxedRules();
+  }
+
+  // 3. Restaurar el borrador en O(N^2) usando Map
+  const storedDraft = localStorage.getItem(`sivarcc_draft_crossings_${activeProj}_${activeAmb}`);
+  if (storedDraft) {
+    try {
+      const savedState = JSON.parse(storedDraft);
+      const draftMap = new Map<string, any>();
+      if (Array.isArray(savedState)) {
+        savedState.forEach((d: any) => {
+          if (d && d.varA && d.varB) {
+            draftMap.set(`${d.varA.trim()}|${d.varB.trim()}`, d);
+          }
+        });
+      }
+      const viabilidades = MatrixCrossingStore.matrixCrossingsFilter.viabilidad || [];
+      viabilidades.forEach((row: any) => {
+        row.forEach((car: any) => {
+          if (car && car.varA && car.varB) {
+            const match = draftMap.get(`${car.varA.trim()}|${car.varB.trim()}`);
+            if (match) {
+              const sexConflict = car.causa_veto && car.causa_veto.includes("Incompatibilidad de sexo") && !match.emasculado;
+              if (!sexConflict) {
+                car.viabilidad = match.viabilidad;
+              }
+            }
+          }
+        });
+      });
+    } catch (e) {
+      console.warn("No se pudo restaurar borrador de matriz:", e);
+    }
+  }
+};
+
 const handleFlowerAssigned = async () => {
-  const activeProj = selectedCdCntble.value || localStorage.getItem("lastSelectedCdCntble") || localStorage.getItem("selectedCdCntble") || "010105";
+  const activeProj = localStorage.getItem("step1CdCntble") || selectedCdCntble.value || localStorage.getItem("lastSelectedCdCntble") || localStorage.getItem("selectedCdCntble") || "010105";
   const activeAmb = selectedMegaAmbiente.value || localStorage.getItem("selectedMegaAmbiente") || "Semiseco";
   const activeVar = selectedVariety.value || localStorage.getItem("selectedVariety") || "";
 
   if (activeProj && activeVar) {
     isLoading.value = true;
     try {
-            const caracterFiltro = localStorage.getItem("filtroCaracterIndividual");
+      const caracterFiltro = localStorage.getItem("filtroCaracterIndividual");
       const pondProj = localStorage.getItem("selectedCdCntble") || "General";
       await MatrixCrossingStore.getMatrixCrossingList(activeProj, pondProj, activeVar, activeAmb, caracterFiltro);
+      restoreMatrixLocalState(activeProj, activeAmb);
     } catch (error) {
       console.error("Error al recargar matriz tras asignar flor:", error);
     } finally {
@@ -1017,7 +1083,7 @@ onMounted(() => {
     selectedMegaAmbiente.value = storedMegaAmbiente;
   }
 
-  const storedCdCntble = localStorage.getItem("selectedCdCntble") || localStorage.getItem("lastSelectedCdCntble");
+  const storedCdCntble = localStorage.getItem("step1CdCntble") || localStorage.getItem("lastSelectedCdCntble") || localStorage.getItem("selectedCdCntble");
   if (storedCdCntble) {
     selectedCdCntble.value = storedCdCntble;
   }
@@ -1026,7 +1092,7 @@ onMounted(() => {
 
 // Watch para recargar los datos al cambiar los filtros con indicador de carga
 watch([selectedMegaAmbiente, selectedCdCntble, selectedVariety], async ([newMegaAmbiente, newCdCntble, newVariety]) => {
-  const activeProj = newCdCntble || localStorage.getItem("lastSelectedCdCntble") || localStorage.getItem("selectedCdCntble") || "010105";
+  const activeProj = localStorage.getItem("step1CdCntble") || newCdCntble || localStorage.getItem("lastSelectedCdCntble") || localStorage.getItem("selectedCdCntble") || "010105";
   const activeAmb = newMegaAmbiente || localStorage.getItem("selectedMegaAmbiente") || "Semiseco";
 
   if ((newMegaAmbiente || newCdCntble) && newVariety) {
@@ -1035,63 +1101,11 @@ watch([selectedMegaAmbiente, selectedCdCntble, selectedVariety], async ([newMega
     showFlexibilizarPanel.value = false;
     sessionStorage.removeItem("sivarcc_relaxed_rules");
     try {
-            const caracterFiltro = localStorage.getItem("filtroCaracterIndividual");
+      const caracterFiltro = localStorage.getItem("filtroCaracterIndividual");
       const pondProj = localStorage.getItem("selectedCdCntble") || "General";
       await MatrixCrossingStore.getMatrixCrossingList(activeProj, pondProj, newVariety, activeAmb, caracterFiltro);
 
-      // Restaurar variedades emasculadas antes de aplicar el borrador de celdas
-      emasculadasLocales.value.clear();
-      emasculadasOriginalData.value.clear();
-      const storedEmasc = localStorage.getItem(`sivarcc_draft_emasculadas_${activeProj}_${activeAmb}`);
-      if (storedEmasc) {
-        try {
-          const parsedEmasc = JSON.parse(storedEmasc);
-          if (Array.isArray(parsedEmasc) && parsedEmasc.length > 0) {
-            const flores = MatrixCrossingStore.matrixCrossingsFilter.flores || [];
-            parsedEmasc.forEach((varName: string) => {
-              if (!varName) return;
-              emasculadasLocales.value.add(varName);
-              const flor = flores.find((f: any) => f.vrdad === varName);
-              if (flor) {
-                emasculadasOriginalData.value.set(varName, { polen: flor.polen, sxo: flor.sxo });
-                flor.polen = 0;
-                flor.sxo = "Hembra";
-              }
-            });
-            recalculateMatrixViability();
-          }
-        } catch (e) {
-          console.warn("No se pudo restaurar borrador de emasculadas:", e);
-        }
-      }
-
-      // Restaurar el borrador en O(N^2) en lugar de O(N^4) usando Map
-      const storedDraft = localStorage.getItem(`sivarcc_draft_crossings_${activeProj}_${activeAmb}`);
-      if (storedDraft) {
-        const savedState = JSON.parse(storedDraft);
-        const draftMap = new Map<string, any>();
-        if (Array.isArray(savedState)) {
-          savedState.forEach((d: any) => {
-            if (d && d.varA && d.varB) {
-              draftMap.set(`${d.varA.trim()}|${d.varB.trim()}`, d);
-            }
-          });
-        }
-        const viabilidades = MatrixCrossingStore.matrixCrossingsFilter.viabilidad || [];
-        viabilidades.forEach((row: any) => {
-          row.forEach((car: any) => {
-            if (car && car.varA && car.varB) {
-              const match = draftMap.get(`${car.varA.trim()}|${car.varB.trim()}`);
-              if (match) {
-                const sexConflict = car.causa_veto && car.causa_veto.includes("Incompatibilidad de sexo") && !match.emasculado;
-                if (!sexConflict) {
-                  car.viabilidad = match.viabilidad;
-                }
-              }
-            }
-          });
-        });
-      }
+      restoreMatrixLocalState(activeProj, activeAmb);
 
     } catch (error) {
       console.error("Error al cargar la matriz de cruzamientos:", error);

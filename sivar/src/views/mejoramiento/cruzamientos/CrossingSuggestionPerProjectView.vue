@@ -1259,7 +1259,7 @@
     <!-- Modal de Flores de Bolsa Común -->
     <ExternalFlowersModal
       v-model:isOpen="isExternalFlowersModalOpen"
-      :currentProject="selectedCdCntble"
+      :currentProject="selectedIdProject || step1CdCntble || selectedCdCntble"
       @flowerAssigned="loadSuggestionCrossings"
     />
 
@@ -1443,7 +1443,8 @@ const SuggestionCrossingPerProjectStore = useSuggestionCrossingPerProjectStore()
 const ParametizeWeightedStore = useParametizeWeightedCrossingStore();
 const router = useRouter();
 const toast = useToast();
-const selectedCdCntble = ref(localStorage.getItem("selectedCdCntble") || localStorage.getItem("lastSelectedCdCntble") || "");
+const step1CdCntble = ref(localStorage.getItem("step1CdCntble") || localStorage.getItem("lastSelectedCdCntble") || localStorage.getItem("selectedCdCntble") || "");
+const selectedCdCntble = ref(localStorage.getItem("step1CdCntble") || localStorage.getItem("selectedCdCntble") || localStorage.getItem("lastSelectedCdCntble") || "");
 const selectedMegaAmbiente = ref(localStorage.getItem("selectedMegaAmbiente") || "");
 
 /**
@@ -1482,7 +1483,7 @@ async function confirmarEnviarBolsaComun() {
   if (totalFloresLibres.value <= 0) return;
   isSendingBolsa.value = true;
   try {
-    const projCode = selectedCdCntble.value || localStorage.getItem("lastSelectedCdCntble") || localStorage.getItem("selectedCdCntble") || "010105";
+    const projCode = selectedIdProject.value || step1CdCntble.value || selectedCdCntble.value || localStorage.getItem("lastSelectedCdCntble") || localStorage.getItem("selectedCdCntble") || "010105";
     const res = await CrossingsService.enviarFloresLibresABolsaComun(projCode);
     const updated = Number(res?.data?.updated_count ?? 0);
     if (updated > 0) {

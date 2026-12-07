@@ -124,13 +124,18 @@ onMounted(async () => {
   crossingInitialData.value = crossingInitialDataStore.crossingInitialDataList;
 
   // Mapeo para concatenar los valores de 'cd_cntble', 'nm_prycto' y cantidad de flores disponibles
-  mappedCrossingInitialData.value = crossingInitialData.value.map((item: any) => ({
-    ...item,
-    combinedValue: `${item.cd_cntble} - ${item.nm_prycto} (${item.total_flores ?? item.numero ?? 0} flores)`
-  }));
+  mappedCrossingInitialData.value = crossingInitialData.value.map((item: any) => {
+    const propias = Number(item.numero ?? 0);
+    const bolsa = Number(item.bolsa_flores ?? 0);
+    const countLabel = bolsa > 0 ? `${propias} propias, ${bolsa} en Bolsa` : `${propias} flores`;
+    return {
+      ...item,
+      combinedValue: `${item.cd_cntble} - ${item.nm_prycto} (${countLabel})`
+    };
+  });
 
   // Cargar el valor almacenado en local storage (si existe)
-  const storedCdCntble = localStorage.getItem("selectedCdCntble");
+  const storedCdCntble = localStorage.getItem("step1CdCntble") || localStorage.getItem("selectedCdCntble");
   if (storedCdCntble) {
     model.cd_cntble = storedCdCntble;
   }
@@ -152,6 +157,7 @@ watch(
   (newCdCntble) => {
     localStorage.setItem("selectedCdCntble", newCdCntble || "");
     if (newCdCntble) {
+      localStorage.setItem("step1CdCntble", newCdCntble);
       localStorage.setItem("lastSelectedCdCntble", newCdCntble);
     }
   }

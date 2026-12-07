@@ -20,6 +20,21 @@
           Seleccione las flores disponibles que desea liberar para que puedan ser utilizadas en cruzamientos de cualquier proyecto.
         </div>
 
+        <!-- Filtro de vigencia (Jornada actual vs días anteriores) -->
+        <div class="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs">
+          <label class="flex items-center gap-2 cursor-pointer font-semibold text-slate-700">
+            <input
+              type="checkbox"
+              v-model="incluirAnteriores"
+              class="rounded text-cenicana focus:ring-cenicana border-slate-300"
+            />
+            <span>Incluir flores de días anteriores</span>
+          </label>
+          <span class="text-[11px] font-bold" :class="recentFlowersCount > 0 ? 'text-emerald-700' : 'text-amber-700'">
+            {{ recentFlowersCount }} de hoy/ayer • {{ allAvailableCount }} totales
+          </span>
+        </div>
+
         <div class="space-y-4">
           <!-- Tipo de Filtro -->
           <div>
@@ -158,7 +173,7 @@
                     >
                       <li class="relative cursor-default select-none py-2 pl-10 pr-4" :class="{ 'bg-emerald-100 text-emerald-900': active, 'text-gray-900': !active }">
                         <span class="block truncate" :class="{ 'font-medium': selected, 'font-normal': !selected }">
-                          {{ opt.label }} ({{ opt.disponibles }} disponibles)
+                          {{ opt.label }} ({{ opt.disponibles }} disp.{{ opt.ultimaFecha ? ` • últ. ${opt.ultimaFecha}` : '' }})
                         </span>
                         <span v-if="selected" class="absolute inset-y-0 left-0 flex items-center pl-3 text-emerald-600">
                           <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" /></svg>
@@ -239,6 +254,17 @@ const toast = useToast();
 const isSubmitting = ref(false);
 const isLoadingDisponibles = ref(false);
 const fetchedDisponibles = ref<any[]>([]);
+const incluirAnteriores = ref(false);
+
+const isRecentFlower = (f: any): boolean => {
+  if (!f?.fcha) return false;
+  const fStr = String(f.fcha).slice(0, 10);
+  const today = new Date();
+  const yesterday = new Date(today);
+  yesterday.setDate(today.getDate() - 1);
+  const toYmd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return fStr >= toYmd(yesterday) && fStr <= toYmd(today);
+};
 
 const loadAllDisponibles = async () => {
   isLoadingDisponibles.value = true;
@@ -246,6 +272,8 @@ const loadAllDisponibles = async () => {
     const res = await floweringService.getDisponiblesFlowering();
     if (Array.isArray(res?.data)) {
       fetchedDisponibles.value = res.data;
+      const hasRecent = res.data.some((f: any) => Number(f.bolsa_comun) === 0 && (f.estado === 0 || f.estado === '0') && isRecentFlower(f));
+      incluirAnteriores.value = !hasRecent;
     }
   } catch (err) {
     console.error('Error al cargar flores disponibles para bolsa común:', err);
@@ -288,6 +316,12 @@ const form = ref({
   cantidad: 1
 });
 
+watch(incluirAnteriores, () => {
+  form.value.valor_filtro = '';
+  form.value.cantidad = 1;
+  queryFilter.value = '';
+});
+
 // Limpiar valores en cascada
 watch(() => form.value.tipo_filtro, () => {
   form.value.proyecto_id = '';
@@ -312,9 +346,19 @@ watch(() => form.value.caracter_id, () => {
 });
 
 // Options logic
-const validBaseFlowers = computed(() => {
+const allActiveBaseFlowers = computed(() => {
   const source = fetchedDisponibles.value.length > 0 ? fetchedDisponibles.value : props.floresDisponibles;
   return source.filter(f => Number(f.bolsa_comun) === 0 && (f.estado === 0 || f.estado === '0'));
+});
+
+const allAvailableCount = computed(() => allActiveBaseFlowers.value.length);
+const recentFlowersCount = computed(() => allActiveBaseFlowers.value.filter(isRecentFlower).length);
+
+const validBaseFlowers = computed(() => {
+  if (incluirAnteriores.value) {
+    return allActiveBaseFlowers.value;
+  }
+  return allActiveBaseFlowers.value.filter(isRecentFlower);
 });
 
 // Projects
@@ -382,11 +426,15 @@ const filterOptions = computed(() => {
 
   subset.forEach(f => {
     if (f.vrdad) {
+      const fDate = f.fcha ? String(f.fcha).slice(0, 10) : '';
       if (!optionsMap.has(f.vrdad)) {
-        optionsMap.set(f.vrdad, { id: f.vrdad, label: f.vrdad, disponibles: 1 });
+        optionsMap.set(f.vrdad, { id: f.vrdad, label: f.vrdad, disponibles: 1, ultimaFecha: fDate });
       } else {
         const item = optionsMap.get(f.vrdad);
         item.disponibles += 1;
+        if (fDate && (!item.ultimaFecha || fDate > item.ultimaFecha)) {
+          item.ultimaFecha = fDate;
+        }
       }
     }
   });
@@ -431,7 +479,10 @@ const submit = async () => {
   isSubmitting.value = true;
   
   try {
-    const res = await CrossingsService.sendManualToCommonBag(form.value);
+    const res = await CrossingsService.sendManualToCommonBag({
+      ...form.value,
+      solo_recientes: !incluirAnteriores.value
+    });
     toast.success(res?.data?.message || 'Flores enviadas a bolsa común con éxito');
     emit('success');
     closeModal();

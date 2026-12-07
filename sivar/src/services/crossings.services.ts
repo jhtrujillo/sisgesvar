@@ -80,7 +80,7 @@ async function getCrossingsByPonderado(idPonderado: string): Promise<any> {
 }
 
 
-async function sendManualToCommonBag(data: { tipo_filtro: string, valor_filtro: string, cantidad: number }): Promise<any> {
+async function sendManualToCommonBag(data: { tipo_filtro: string; valor_filtro: string; cantidad: number; proyecto_id?: any; caracter_id?: any; solo_recientes?: boolean }): Promise<any> {
   const url = `${urls.API_URL}crossing/programming/manual_send_to_common_bag`;
   return await api.post(url, data, true);
 }

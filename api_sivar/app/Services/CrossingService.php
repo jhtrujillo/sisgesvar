@@ -504,11 +504,6 @@ class CrossingService
         ];
 
         $flores_BG = $this->obtenerFloresConFenotipo('bg', $baseOpts);
-        if ($flores_BG->isEmpty() && $hasSpecificProject) {
-            $baseOpts['cd_cntble_list'] = null;
-            $flores_BG = $this->obtenerFloresConFenotipo('bg', $baseOpts);
-        }
-
         $flores_PR = $this->obtenerFloresConFenotipo('pr', $baseOpts);
         $flores_EIII = $this->obtenerFloresConFenotipo('eiii', $baseOpts);
         $variedad_testigo = $this->obtenerVariedadTestigo($testigo, $ambiente);
@@ -761,13 +756,28 @@ class CrossingService
 
     public function crossingInitialData()
     {
-        return Projects::selectRaw('remote_pg_sipro.nm_prycto, remote_pg_sipro.cd_cntble, remote_pg_sipro.id_prycto, count(*) as numero')
+        $fechai = Carbon::yesterday()->format('Y-m-d');
+        $fechaf = Carbon::today()->format('Y-m-d');
+
+        return Projects::selectRaw("
+                remote_pg_sipro.nm_prycto,
+                remote_pg_sipro.cd_cntble,
+                remote_pg_sipro.id_prycto,
+                SUM(CASE WHEN floracion.bolsa_comun = 0 AND floracion.fcha BETWEEN ? AND ? THEN 1 ELSE 0 END) as numero,
+                SUM(CASE WHEN floracion.bolsa_comun = 1 THEN 1 ELSE 0 END) as bolsa_flores
+            ", [$fechai, $fechaf])
             ->join('floracion', 'floracion.id_pr', '=', 'remote_pg_sipro.id_prycto')
+            ->where('floracion.estado', '0')
+            ->where(function ($q) use ($fechai, $fechaf) {
+                $q->where(function ($qOwn) use ($fechai, $fechaf) {
+                    $qOwn->where('floracion.bolsa_comun', 0)
+                         ->whereBetween('floracion.fcha', [$fechai, $fechaf]);
+                })->orWhere('floracion.bolsa_comun', 1);
+            })
             ->groupBy('remote_pg_sipro.id_prycto', 'remote_pg_sipro.nm_prycto', 'remote_pg_sipro.cd_cntble')
-            ->havingRaw('count(*) > 0')
-            ->whereBetween('floracion.fcha', [Carbon::yesterday(), Carbon::today()])
-            ->where('floracion.estado', 0)
-            ->where('floracion.bolsa_comun', 0)
+            ->havingRaw("SUM(CASE WHEN floracion.bolsa_comun = 0 AND floracion.fcha BETWEEN ? AND ? THEN 1 ELSE 0 END) > 0 OR SUM(CASE WHEN floracion.bolsa_comun = 1 THEN 1 ELSE 0 END) > 0", [$fechai, $fechaf])
+            ->orderByDesc('numero')
+            ->orderByDesc('bolsa_flores')
             ->get();
     }
 

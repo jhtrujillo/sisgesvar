@@ -675,10 +675,9 @@ watch(
         localStorage.removeItem("selectedMegaAmbiente");
       }
       localStorage.setItem("selectedCdCntble", newCdCntble);
-      localStorage.setItem("lastSelectedCdCntble", newCdCntble);
       const proj = crossingInitialDataStore.crossingInitialDataList.find((p) => p.cd_cntble === newCdCntble);
       if (proj) {
-        // NO sobreescribir el proyecto del Paso 1, este dropdown es solo para Ponderados
+        // NO sobreescribir el proyecto del Paso 1 (step1CdCntble / selectedIdProject), este dropdown es solo para Ponderados
       }
     } else {
       // No limpiar los caracteres si borran el proyecto de ponderados

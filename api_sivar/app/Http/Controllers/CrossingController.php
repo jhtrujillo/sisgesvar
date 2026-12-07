@@ -159,7 +159,7 @@ class CrossingController extends Controller
         $updated = \Illuminate\Support\Facades\DB::connection('sivar')
             ->table('floracion')
             ->where('bolsa_comun', 1)
-            ->where('estado', 0)
+            ->where('estado', '0')
             ->update(['bolsa_comun' => 0]);
 
         return response()->json([
@@ -173,10 +173,18 @@ class CrossingController extends Controller
 
     public function vaciarTodasLasFlores(Request $request)
     {
+        $user = auth('api')->user();
+        if (!$user || !in_array($user->role, ['JEFE', 'ADMIN', 'LIDER'], true)) {
+            return response()->json([
+                'status' => false,
+                'message' => 'No tienes permisos para vaciar las flores de todos los proyectos.'
+            ], 403);
+        }
+
         $updated = \Illuminate\Support\Facades\DB::connection('sivar')
             ->table('floracion')
-            ->where('estado', 0)
-            ->update(['estado' => 1, 'bolsa_comun' => 0]);
+            ->where('estado', '0')
+            ->update(['estado' => '1', 'bolsa_comun' => 0]);
 
         return response()->json([
             'status' => true,
@@ -1057,23 +1065,27 @@ class CrossingController extends Controller
             return response()->json(['error' => 'No se encontró el proyecto especificado en SIVAR.'], 404);
         }
 
-        $hoy = Carbon::today()->format('Y-m-d');
+        // Solo enviar las flores sobrantes de la jornada activa (ayer–hoy) para no resucitar flores vencidas de meses anteriores
+        $fechai = Carbon::yesterday()->format('Y-m-d');
+        $fechaf = Carbon::today()->format('Y-m-d');
+
         $updatedCount = DB::connection('sivar')
             ->table('floracion')
             ->where('estado', '0')
             ->where('bolsa_comun', 0)
             ->where('id_pr', $idPrycto)
+            ->whereBetween('fcha', [$fechai, $fechaf])
             ->update([
                 'bolsa_comun' => 1,
-                'fcha' => $hoy,
+                'fcha' => $fechaf,
             ]);
 
         return response()->json([
             'success' => true,
             'updated_count' => $updatedCount,
             'message' => $updatedCount > 0
-                ? "Se enviaron {$updatedCount} flores libres a la Bolsa Común con éxito."
-                : 'No había flores libres disponibles en este proyecto para enviar a la Bolsa Común.'
+                ? "Se enviaron {$updatedCount} flores libres de la jornada actual a la Bolsa Común con éxito."
+                : 'No había flores libres de la jornada actual en este proyecto para enviar a la Bolsa Común.'
         ]);
     }
 
@@ -1083,6 +1095,7 @@ class CrossingController extends Controller
         $valorFiltro = $request->input('valor_filtro');
         $proyectoId = $request->input('proyecto_id');
         $caracterId = $request->input('caracter_id');
+        $soloRecientes = filter_var($request->input('solo_recientes', false), FILTER_VALIDATE_BOOLEAN);
         $cantidad = (int)$request->input('cantidad');
 
         if (!in_array($tipoFiltro, ['variedad', 'caracter', 'proyecto_caracter', 'completo']) || empty($valorFiltro) || $cantidad <= 0) {
@@ -1093,6 +1106,10 @@ class CrossingController extends Controller
             ->table('floracion')
             ->where('estado', '0')
             ->where('bolsa_comun', 0);
+
+        if ($soloRecientes) {
+            $query->whereBetween('fcha', [Carbon::yesterday()->format('Y-m-d'), Carbon::today()->format('Y-m-d')]);
+        }
 
         if ($tipoFiltro === 'variedad') {
             $query->where('vrdad', $valorFiltro);
