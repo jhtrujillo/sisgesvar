@@ -6,6 +6,10 @@ export async function getFloweringList(historico: boolean = false) {
   return await api.get(urls.API_FLOWERINGLIST + (historico ? '?historico=true' : ''), {}, true);
 }
 
+export async function getDisponiblesFlowering() {
+  return await api.get(urls.API_FLOWERINGLIST + '?disponibles=true', {}, true);
+}
+
 export async function getBolsaComunFlores(): Promise<any> {
   const url = `${urls.API_URL}crossing/programming/flores_otros_proyectos?proyecto_actual=`;
   return await api.get(url, {}, true);
@@ -13,6 +17,7 @@ export async function getBolsaComunFlores(): Promise<any> {
 
 const floweringService = {
   getFloweringList,
+  getDisponiblesFlowering,
   getBolsaComunFlores
 };
 

@@ -439,8 +439,10 @@ class CrossingService
 
         $this->aplicarFiltroCaracter($q, $opts['caracter'] ?? null);
 
-        $q->whereBetween('floracion.fcha', [$opts['fechai'], $opts['fechaf']])
-          ->where('floracion.estado', '=', 0);
+        if (empty($opts['skip_date_filter']) && !empty($opts['fechai']) && !empty($opts['fechaf'])) {
+            $q->whereBetween('floracion.fcha', [$opts['fechai'], $opts['fechaf']]);
+        }
+        $q->where('floracion.estado', '=', '0');
 
         $polenAvgSql = "ROUND(AVG(NULLIF(REPLACE(CAST(\"floracion\".\"polen\" AS TEXT), ',', '.'), '')::numeric), 1) as polen";
 
@@ -496,6 +498,7 @@ class CrossingService
             'fechaf' => $fechaf,
             'ambiente' => $ambiente,
             'caracter' => $caracter,
+            'bolsa_comun' => 0,
             'include_project_meta' => false,
             'cd_cntble_list' => $hasSpecificProject ? $proyectos : null,
         ];
@@ -595,9 +598,9 @@ class CrossingService
 
         $flores = DB::connection('sivar')->table('floracion')
             ->join('remote_pg_sipro', 'remote_pg_sipro.id_prycto', '=', 'floracion.id_pr')
+            ->leftJoin('caracteres', 'caracteres.id_crcter', '=', 'floracion.id_crcter')
             ->leftJoin('proyecto_caracteres', 'proyecto_caracteres.id', '=', 'floracion.id_crcter')
-            ->whereBetween('floracion.fcha', [$fechai, $fechaf])
-            ->where('floracion.estado', '=', 0)
+            ->where('floracion.estado', '=', '0')
             ->where('floracion.bolsa_comun', '=', 1)
             ->select(DB::raw('count(*) as numero, floracion.vrdad, floracion.id_pr, floracion.id_crcter'))
             ->groupBy('floracion.vrdad', 'floracion.id_pr', 'floracion.id_crcter')
@@ -608,6 +611,7 @@ class CrossingService
         $opts = [
             'fechai' => $fechai,
             'fechaf' => $fechaf,
+            'skip_date_filter' => true,
             'bolsa_comun' => 1,
             'ambiente' => $ambiente,
             'include_project_meta' => true,
@@ -925,22 +929,102 @@ class CrossingService
 
         return $evaluacion->obtenerCalificacion($valorAEvaluar);
     }
+    private function resolveProjectId($proyecto): ?int
+    {
+        if ($proyecto === null) {
+            return null;
+        }
+        $raw = trim((string)$proyecto);
+        if ($raw === '' || strtolower($raw) === 'null' || strtolower($raw) === 'undefined' || strtolower($raw) === 'general') {
+            return null;
+        }
+
+        $byCode = DB::connection('sivar')->table('remote_pg_sipro')
+            ->whereRaw('TRIM(CAST(cd_cntble AS TEXT)) = ?', [$raw])
+            ->value('id_prycto');
+        if ($byCode !== null) {
+            return (int)$byCode;
+        }
+
+        if (ctype_digit($raw)) {
+            $byId = DB::connection('sivar')->table('remote_pg_sipro')
+                ->where('id_prycto', (int)$raw)
+                ->value('id_prycto');
+            if ($byId !== null) {
+                return (int)$byId;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Resuelve un filtro de carácter destino (id de proyecto_caracteres o caracteres, o CSV) al id_crcter de la tabla caracteres.
+     */
+    private function resolveDestinoCaracterId($caracterDestino): ?int
+    {
+        if ($caracterDestino === null) {
+            return null;
+        }
+        $raw = trim((string)$caracterDestino);
+        if ($raw === '' || strtolower($raw) === 'null' || strtolower($raw) === 'undefined' || strtolower($raw) === 'all') {
+            return null;
+        }
+
+        $ids = array_values(array_filter(array_map('trim', explode(',', $raw)), fn($v) => ctype_digit($v)));
+        if (empty($ids)) {
+            return null;
+        }
+        $firstId = (int)$ids[0];
+
+        // Si corresponde a proyecto_caracteres, mapear primero por nombre exacto a caracteres.id_crcter
+        $proyCarNombre = DB::connection('sivar')->table('proyecto_caracteres')
+            ->where('id', $firstId)
+            ->value('nombre');
+        if ($proyCarNombre !== null && trim((string)$proyCarNombre) !== '') {
+            $matchedCatId = DB::connection('sivar')->table('caracteres')
+                ->whereRaw('UPPER(TRIM(nmbre_crcter)) = ?', [mb_strtoupper(trim((string)$proyCarNombre))])
+                ->value('id_crcter');
+            if ($matchedCatId !== null) {
+                return (int)$matchedCatId;
+            }
+        }
+
+        $directCatId = DB::connection('sivar')->table('caracteres')
+            ->where('id_crcter', $firstId)
+            ->value('id_crcter');
+
+        return $directCatId !== null ? (int)$directCatId : null;
+    }
+
     public function enviarABolsaComun($variedad)
     {
-        $fechaf = Carbon::today()->format('Y-m-d');
-        $fechai = Carbon::yesterday()->format('Y-m-d');
-        $info = explode("_", $variedad);
+        $hoy = Carbon::today()->format('Y-m-d');
+        $info = explode("_", (string)$variedad);
+        $vrdad = $info[0] ?? '';
+        $idPr = $info[1] ?? null;
+        $idCrcter = $info[2] ?? null;
 
-        $flor = Flowering::where('floracion.id_pr', '=', $info[1])
-            ->whereBetween('floracion.fcha', array($fechai, $fechaf))
-            ->where('floracion.estado', '=', 0)
-            ->where('floracion.id_crcter', '=', $info[2])
+        if ($vrdad === '') {
+            return ['status' => false, 'message' => 'Variedad no especificada'];
+        }
+
+        $query = Flowering::where('floracion.estado', '=', '0')
             ->where('floracion.bolsa_comun', '=', 0)
-            ->where('floracion.vrdad', '=', $info[0])
-            ->first();
+            ->where('floracion.vrdad', '=', $vrdad);
+
+        if ($idPr !== null && is_numeric($idPr)) {
+            $query->where('floracion.id_pr', '=', (int)$idPr);
+        }
+        if ($idCrcter !== null && is_numeric($idCrcter)) {
+            $query->where('floracion.id_crcter', '=', (int)$idCrcter);
+        }
+
+        $flor = $query->orderBy('floracion.fcha', 'desc')->orderBy('floracion.id_flrcion', 'desc')->first();
 
         if ($flor) {
             $flor->bolsa_comun = 1;
+            $flor->fcha = $hoy;
             $flor->save();
             return ['status' => true, 'message' => 'Flower sent to common bag successfully'];
         }
@@ -950,122 +1034,194 @@ class CrossingService
 
     public function enviarFlorAProyecto($variedad, $proyecto, $bolsa)
     {
-        $var = explode("_", $variedad);
-        $fechaf = Carbon::today()->format('Y-m-d');
-        $fechai = Carbon::today()->subDays(60)->format('Y-m-d');
-
-        // Resolve target project id_prycto if cd_cntble was passed
-        $targetProjQuery = DB::connection('sivar')->table('remote_pg_sipro')
-            ->whereRaw('CAST(cd_cntble AS TEXT) = ?', [(string)$proyecto]);
-        if (is_numeric($proyecto)) {
-            $targetProjQuery->orWhere('id_prycto', (int)$proyecto);
-        }
-        $targetProj = $targetProjQuery->first();
-        $targetIdPrycto = $targetProj ? $targetProj->id_prycto : $proyecto;
-
+        $var = explode("_", (string)$variedad);
         $idPrOrigin = str_replace("9999", "", $var[1] ?? '');
         $idCrcter = $var[2] ?? null;
         $vrdadName = $var[0] ?? '';
+
+        return $this->asignarFloresAProyecto([
+            'vrdad' => $vrdadName,
+            'id_pr_origen' => $idPrOrigin !== '' ? $idPrOrigin : null,
+            'id_crcter' => $idCrcter,
+            'proyecto_destino' => $proyecto,
+            'bolsa_comun' => (int)$bolsa,
+            'cantidad' => 1,
+        ]);
+    }
+
+    public function asignarFloresAProyecto(array $params)
+    {
+        $vrdadName = trim((string)($params['vrdad'] ?? ''));
+        $proyectoDestino = $params['proyecto_destino'] ?? $params['proyecto'] ?? null;
+        $bolsa = (int)($params['bolsa_comun'] ?? 1);
+        $cantidad = max(1, min(500, (int)($params['cantidad'] ?? 1)));
+        $idPrOrigin = $params['id_pr_origen'] ?? $params['id_pr'] ?? null;
+        $idCrcter = $params['id_crcter'] ?? null;
+        $sxo = isset($params['sxo']) ? trim((string)$params['sxo']) : null;
+        $polen = $params['polen'] ?? null;
+        $caracterDestino = $params['caracter_destino'] ?? null;
+
+        if ($vrdadName === '') {
+            return ['status' => false, 'code' => 400, 'message' => 'Variedad requerida para asignar.'];
+        }
+
+        $targetIdPrycto = $this->resolveProjectId($proyectoDestino);
+        if (!$targetIdPrycto) {
+            return ['status' => false, 'code' => 404, 'message' => 'Proyecto destino no encontrado en SIVAR.'];
+        }
+
+        $fechaf = Carbon::today()->format('Y-m-d');
+        $fechai = Carbon::today()->subDays(60)->format('Y-m-d');
 
         $baseQuery = DB::connection('sivar')->table('floracion')
             ->where('floracion.estado', '=', '0')
             ->where('floracion.vrdad', '=', $vrdadName);
 
-        if ((int)$bolsa === 1) {
+        if ($bolsa === 1) {
             $baseQuery->where('floracion.bolsa_comun', 1);
         } else {
-            $baseQuery->whereBetween('floracion.fcha', array($fechai, $fechaf));
-            if ($idPrOrigin !== '') {
-                $baseQuery->where('floracion.id_pr', '=', $idPrOrigin);
+            $baseQuery->whereBetween('floracion.fcha', [$fechai, $fechaf]);
+            if ($idPrOrigin !== null && $idPrOrigin !== '' && is_numeric($idPrOrigin)) {
+                $baseQuery->where('floracion.id_pr', '=', (int)$idPrOrigin);
             }
             $baseQuery->where('floracion.bolsa_comun', 0);
         }
 
-        $query = clone $baseQuery;
-        if ($idCrcter && is_numeric($idCrcter)) {
-            $query->where('floracion.id_crcter', '=', (int)$idCrcter);
+        // Intentar primero coincidencia exacta (origen, carácter, sexo y polen)
+        $strictQuery = clone $baseQuery;
+        if ($idPrOrigin !== null && $idPrOrigin !== '' && is_numeric($idPrOrigin) && $bolsa === 1) {
+            $strictQuery->where('floracion.id_pr', '=', (int)$idPrOrigin);
+        }
+        if ($idCrcter !== null && $idCrcter !== '' && is_numeric($idCrcter)) {
+            $strictQuery->where('floracion.id_crcter', '=', (int)$idCrcter);
+        }
+        if ($sxo !== null && $sxo !== '') {
+            $strictQuery->where('floracion.sxo', '=', $sxo);
+        }
+        if ($polen !== null && $polen !== '' && is_numeric($polen)) {
+            $strictQuery->where('floracion.polen', '=', (float)$polen);
         }
 
-        $flor = $query->first();
-        if (!$flor && (int)$bolsa === 1 && $idCrcter && is_numeric($idCrcter)) {
-            $flor = $baseQuery->first();
+        $ids = $strictQuery->orderBy('floracion.fcha', 'desc')
+            ->orderBy('floracion.id_flrcion', 'desc')
+            ->limit($cantidad)
+            ->pluck('id_flrcion')
+            ->toArray();
+
+        // Respaldo dentro de Bolsa Común si no alcanzó la cantidad con filtro estricto
+        if (count($ids) < $cantidad && $bolsa === 1) {
+            $fallbackQuery = clone $baseQuery;
+            if (!empty($ids)) {
+                $fallbackQuery->whereNotIn('floracion.id_flrcion', $ids);
+            }
+            if ($sxo !== null && $sxo !== '') {
+                $fallbackQuery->where('floracion.sxo', '=', $sxo);
+            }
+            $extra = $fallbackQuery->orderBy('floracion.fcha', 'desc')
+                ->orderBy('floracion.id_flrcion', 'desc')
+                ->limit($cantidad - count($ids))
+                ->pluck('id_flrcion')
+                ->toArray();
+            $ids = array_merge($ids, $extra);
         }
 
-        if ($flor) {
-            $id_flor = $flor->id_flrcion;
-            // Actualizar también la fecha al día actual para que entre en la ventana activa de la matriz y sugerencias
-            DB::connection('sivar')->table('floracion')
-                ->where('id_flrcion', '=', $id_flor)
-                ->update([
-                    'id_pr' => $targetIdPrycto,
-                    'bolsa_comun' => 0,
-                    'fcha' => $fechaf,
-                ]);
-
-            return ['status' => true, 'message' => 'Flor asignada al proyecto con éxito'];
+        if (empty($ids)) {
+            return ['status' => false, 'code' => 404, 'message' => 'Flor no encontrada o ya asignada'];
         }
 
-        return ['status' => false, 'message' => 'Flor no encontrada o ya asignada'];
+        $updatePayload = [
+            'id_pr' => $targetIdPrycto,
+            'bolsa_comun' => 0,
+            'fcha' => $fechaf,
+        ];
+
+        $resolvedDestCaracter = $this->resolveDestinoCaracterId($caracterDestino);
+        if ($resolvedDestCaracter !== null) {
+            $updatePayload['id_crcter'] = $resolvedDestCaracter;
+        }
+
+        $updated = DB::connection('sivar')->table('floracion')
+            ->whereIn('id_flrcion', $ids)
+            ->update($updatePayload);
+
+        return [
+            'status' => true,
+            'assigned_count' => $updated,
+            'target_project_id' => $targetIdPrycto,
+            'message' => $updated === 1
+                ? "Flor {$vrdadName} asignada al proyecto con éxito."
+                : "{$updated} flores de {$vrdadName} asignadas al proyecto con éxito."
+        ];
     }
 
     public function devolverFlorABolsaComun($variedad, $proyecto)
     {
-        $var = explode("_", $variedad);
-        $fechaf = Carbon::today()->format('Y-m-d');
-        $fechai = Carbon::today()->subDays(60)->format('Y-m-d');
+        $var = explode("_", (string)$variedad);
+        return $this->devolverFloresABolsaComun([
+            'vrdad' => $var[0] ?? '',
+            'id_crcter' => $var[2] ?? null,
+            'proyecto' => $proyecto,
+            'cantidad' => 1,
+        ]);
+    }
 
-        $targetProj = DB::connection('sivar')->table('remote_pg_sipro')
-            ->where('cd_cntble', $proyecto)
-            ->orWhere('id_prycto', $proyecto)
-            ->first();
-        $targetIdPrycto = $targetProj ? $targetProj->id_prycto : $proyecto;
+    public function devolverFloresABolsaComun(array $params)
+    {
+        $vrdadName = trim((string)($params['vrdad'] ?? ''));
+        $proyecto = $params['proyecto'] ?? null;
+        $idCrcter = $params['id_crcter'] ?? null;
+        $cantidad = max(1, min(500, (int)($params['cantidad'] ?? 1)));
 
-        $idCrcter = $var[2] ?? null;
-        $vrdadName = $var[0] ?? '';
+        if ($vrdadName === '') {
+            return ['status' => false, 'code' => 400, 'message' => 'Variedad requerida'];
+        }
+
+        $targetIdPrycto = $this->resolveProjectId($proyecto);
+        if (!$targetIdPrycto) {
+            return ['status' => false, 'code' => 404, 'message' => 'Proyecto no encontrado'];
+        }
 
         $query = DB::connection('sivar')->table('floracion')
-            ->whereBetween('floracion.fcha', array($fechai, $fechaf))
             ->where('floracion.estado', '=', '0')
             ->where('floracion.vrdad', '=', $vrdadName)
             ->where('floracion.id_pr', '=', $targetIdPrycto)
             ->where('floracion.bolsa_comun', 0);
 
-        if ($idCrcter) {
-            $query->where('floracion.id_crcter', '=', $idCrcter);
+        if ($idCrcter !== null && $idCrcter !== '' && is_numeric($idCrcter)) {
+            $query->where('floracion.id_crcter', '=', (int)$idCrcter);
         }
 
-        $flor = $query->first();
+        $ids = $query->orderBy('floracion.fcha', 'desc')
+            ->orderBy('floracion.id_flrcion', 'desc')
+            ->limit($cantidad)
+            ->pluck('id_flrcion')
+            ->toArray();
 
-        if ($flor) {
-            DB::connection('sivar')->table('floracion')
-                ->where('id_flrcion', '=', $flor->id_flrcion)
-                ->update(['bolsa_comun' => 1]);
+        if (!empty($ids)) {
+            $updated = DB::connection('sivar')->table('floracion')
+                ->whereIn('id_flrcion', $ids)
+                ->update([
+                    'bolsa_comun' => 1,
+                    'fcha' => Carbon::today()->format('Y-m-d'),
+                ]);
 
-            return ['status' => true, 'message' => 'Flor devuelta a la Bolsa Común con éxito'];
+            return [
+                'status' => true,
+                'returned_count' => $updated,
+                'message' => 'Flor devuelta a la Bolsa Común con éxito'
+            ];
         }
 
-        return ['status' => false, 'message' => 'No se encontró la flor para devolver'];
+        return ['status' => false, 'code' => 404, 'message' => 'No se encontró la flor para devolver'];
     }
 
     public function floresOtrosProyectos($proyectoActual)
     {
-        $fechaf = Carbon::today()->format('Y-m-d');
-        $fechai = Carbon::today()->subDays(60)->format('Y-m-d');
-
-        $currentIdPrycto = null;
-        if (!empty($proyectoActual)) {
-            $currentProj = DB::connection('sivar')->table('remote_pg_sipro')
-                ->where('cd_cntble', $proyectoActual)
-                ->orWhere('id_prycto', $proyectoActual)
-                ->first();
-            $currentIdPrycto = $currentProj ? $currentProj->id_prycto : $proyectoActual;
-        }
-
         $query = DB::connection('sivar')->table('floracion')
             ->leftJoin('remote_pg_sipro', 'remote_pg_sipro.id_prycto', '=', 'floracion.id_pr')
+            ->leftJoin('caracteres', 'caracteres.id_crcter', '=', 'floracion.id_crcter')
             ->leftJoin('proyecto_caracteres', 'proyecto_caracteres.id', '=', 'floracion.id_crcter')
-            ->whereBetween('floracion.fcha', [$fechai, $fechaf])
-            ->where('floracion.estado', '=', 0)
+            ->where('floracion.estado', '=', '0')
             ->where('floracion.bolsa_comun', '=', 1);
 
         $flores = $query->groupBy(
@@ -1077,6 +1233,7 @@ class CrossingService
                 'floracion.bolsa_comun',
                 'remote_pg_sipro.nm_prycto',
                 'remote_pg_sipro.cd_cntble',
+                'caracteres.nmbre_crcter',
                 'proyecto_caracteres.nombre'
             )
             ->select(DB::raw('
@@ -1088,7 +1245,7 @@ class CrossingService
                 floracion.bolsa_comun,
                 remote_pg_sipro.nm_prycto as nombre_proyecto,
                 remote_pg_sipro.cd_cntble as codigo_proyecto,
-                proyecto_caracteres.nombre as nombre_caracter,
+                COALESCE(caracteres.nmbre_crcter, proyecto_caracteres.nombre) as nombre_caracter,
                 count(*) as cantidad
             '))
             ->orderBy('floracion.vrdad', 'asc')
@@ -1096,7 +1253,9 @@ class CrossingService
 
         return $flores->map(function($f) {
             $idPrOrigin = $f->id_pr ?? '9999';
-            $variedadKey = $f->vrdad . '_' . $idPrOrigin . '_' . $f->id_crcter;
+            $idCrcterSafe = $f->id_crcter ?? '';
+            $variedadKey = $f->vrdad . '_' . $idPrOrigin . '_' . $idCrcterSafe;
+            $rowKey = $variedadKey . '_' . ($f->sxo ?? '') . '_' . ($f->polen ?? '');
             return [
                 'vrdad' => $f->vrdad,
                 'sxo' => $f->sxo,
@@ -1104,11 +1263,13 @@ class CrossingService
                 'id_pr' => $f->id_pr,
                 'codigo_proyecto' => $f->codigo_proyecto,
                 'nombre_proyecto' => $f->bolsa_comun == 1 ? 'Bolsa Común' : ($f->nombre_proyecto ?? ('Proyecto ID: ' . $f->id_pr)),
-                'bolsa_comun' => $f->bolsa_comun,
-                'cantidad' => $f->cantidad,
+                'nombre_proyecto_origen' => $f->nombre_proyecto ?? null,
+                'bolsa_comun' => (int)$f->bolsa_comun,
+                'cantidad' => (int)$f->cantidad,
                 'id_crcter' => $f->id_crcter,
                 'nombre_caracter' => $f->nombre_caracter,
-                'variedad_key' => $variedadKey
+                'variedad_key' => $variedadKey,
+                'row_key' => $rowKey,
             ];
         });
     }

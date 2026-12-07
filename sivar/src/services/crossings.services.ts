@@ -100,9 +100,34 @@ async function enviarFlorAProyecto(variedadKey: string, proyectoDestino: string,
   return await api.get(url, {}, true);
 }
 
+async function assignFlowerToProject(payload: {
+  vrdad: string;
+  id_pr_origen?: number | string | null;
+  id_crcter?: number | string | null;
+  sxo?: string | null;
+  polen?: number | string | null;
+  proyecto_destino: string;
+  bolsa_comun: number;
+  cantidad?: number;
+  caracter_destino?: string | null;
+}): Promise<any> {
+  const url = `${urls.API_URL}crossing/programming/assign_flower_to_project`;
+  return await api.post(url, payload, true);
+}
+
 async function devolverFlorABolsaComun(variedadKey: string, proyecto: string): Promise<any> {
   const url = `${urls.API_URL}crossing/programming/devolver_flor_bolsa_comun/${encodeURIComponent(variedadKey)}/${encodeURIComponent(proyecto)}`;
   return await api.get(url, {}, true);
+}
+
+async function returnFlowerToCommonBag(payload: {
+  vrdad: string;
+  id_crcter?: number | string | null;
+  proyecto: string;
+  cantidad?: number;
+}): Promise<any> {
+  const url = `${urls.API_URL}crossing/programming/return_flower_to_common_bag`;
+  return await api.post(url, payload, true);
 }
 
 async function vaciarBolsaComun(): Promise<any> {
@@ -131,7 +156,9 @@ const CrossingsService = {
   enviarFloresLibresABolsaComun,
   getFloresOtrosProyectos,
   enviarFlorAProyecto,
+  assignFlowerToProject,
   devolverFlorABolsaComun,
+  returnFlowerToCommonBag,
   vaciarBolsaComun,
   vaciarTodasLasFlores
 };

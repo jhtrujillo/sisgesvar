@@ -64,29 +64,9 @@
                 </svg>
               </div>
 
-              <!-- Filtro de Origen (Tabs) -->
-              <div class="flex items-center space-x-1 bg-white p-1 rounded-xl border border-slate-200 text-xs font-semibold w-full sm:w-auto">
-                <button
-                  @click="originFilter = 'all'"
-                  :class="originFilter === 'all' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50'"
-                  class="px-3 py-1.5 rounded-lg transition-all cursor-pointer"
-                >
-                  Todas ({{ flowersList.length }})
-                </button>
-                <button
-                  @click="originFilter = 'bolsa'"
-                  :class="originFilter === 'bolsa' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50'"
-                  class="px-3 py-1.5 rounded-lg transition-all flex items-center gap-1 cursor-pointer"
-                >
-                  💼 Bolsa Común ({{ countBolsa }})
-                </button>
-                <button
-                  @click="originFilter = 'proyectos'"
-                  :class="originFilter === 'proyectos' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50'"
-                  class="px-3 py-1.5 rounded-lg transition-all flex items-center gap-1 cursor-pointer"
-                >
-                  📁 Otros Proyectos ({{ countOtrosProyectos }})
-                </button>
+              <!-- Resumen Bolsa Común -->
+              <div class="flex items-center space-x-2 bg-amber-50 px-3 py-1.5 rounded-xl border border-amber-200 text-xs font-bold text-amber-800 w-full sm:w-auto justify-center">
+                <span>💼 En Bolsa Común: {{ totalBolsaCount }} flor(es) en {{ countBolsa }} grupo(s)</span>
               </div>
 
               <!-- Filtro por Sexo -->
@@ -131,11 +111,14 @@
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 font-semibold text-slate-700">
-                  <tr v-for="item in filteredFlowers" :key="item.variedad_key" class="hover:bg-emerald-50/40 transition-colors">
+                  <tr v-for="item in filteredFlowers" :key="item.row_key || item.variedad_key" class="hover:bg-emerald-50/40 transition-colors">
                     <td class="px-4 py-3 font-extrabold text-slate-800 text-sm">
                       <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-100">
                         {{ item.vrdad }}
                       </span>
+                      <div v-if="item.nombre_caracter" class="text-[10px] text-slate-400 font-medium mt-1">
+                        {{ item.nombre_caracter }}
+                      </div>
                     </td>
                     <td class="px-4 py-3">
                       <div class="flex items-center gap-2">
@@ -155,13 +138,9 @@
                       >
                         💼 Bolsa Común
                       </span>
-                      <span
-                        v-else
-                        class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-sky-800 border border-sky-200"
-                      >
-                        📁 {{ item.nombre_proyecto }}
-                        <span v-if="item.codigo_proyecto" class="text-[9px] opacity-75">({{ item.codigo_proyecto }})</span>
-                      </span>
+                      <div v-if="item.codigo_proyecto || item.nombre_proyecto_origen" class="text-[10px] text-slate-400 mt-1 truncate max-w-[180px]" :title="item.nombre_proyecto_origen || ''">
+                        Origen: {{ item.codigo_proyecto || '' }} {{ item.nombre_proyecto_origen ? `- ${item.nombre_proyecto_origen}` : '' }}
+                      </div>
                     </td>
                     <td class="px-4 py-3 text-center">
                       <span class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-800 font-extrabold text-xs">
@@ -169,20 +148,31 @@
                       </span>
                     </td>
                     <td class="px-4 py-3 text-center">
-                      <button
-                        @click="assignFlower(item)"
-                        :disabled="assigningKey === item.variedad_key"
-                        class="px-3 py-1.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 rounded-xl shadow-sm transition-all duration-150 disabled:opacity-50 flex items-center justify-center space-x-1 mx-auto cursor-pointer"
-                      >
-                        <svg v-if="assigningKey === item.variedad_key" class="animate-spin h-3.5 w-3.5 text-white" fill="none" viewBox="0 0 24 24">
-                          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                          <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
-                        </svg>
-                        <svg v-else xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5 mr-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
-                          <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
-                        </svg>
-                        <span>{{ assigningKey === item.variedad_key ? 'Asignando...' : 'Asignar a este Proyecto' }}</span>
-                      </button>
+                      <div class="flex items-center justify-center gap-1.5">
+                        <input
+                          type="number"
+                          :min="1"
+                          :max="item.cantidad"
+                          :value="getQty(item)"
+                          @input="setQty(item, ($event.target as HTMLInputElement).value)"
+                          class="w-14 px-2 py-1.5 text-xs font-bold text-center rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white"
+                          title="Cantidad de flores a asignar"
+                        />
+                        <button
+                          @click="assignFlower(item)"
+                          :disabled="assigningKey === (item.row_key || item.variedad_key)"
+                          class="px-3 py-1.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 rounded-xl shadow-sm transition-all duration-150 disabled:opacity-50 flex items-center justify-center space-x-1 cursor-pointer"
+                        >
+                          <svg v-if="assigningKey === (item.row_key || item.variedad_key)" class="animate-spin h-3.5 w-3.5 text-white" fill="none" viewBox="0 0 24 24">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+                          </svg>
+                          <svg v-else xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5 mr-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+                          </svg>
+                          <span>{{ assigningKey === (item.row_key || item.variedad_key) ? 'Asignando...' : 'Asignar' }}</span>
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 </tbody>
@@ -230,12 +220,27 @@ const toast = useToast();
 const isLoading = ref(false);
 const flowersList = ref<any[]>([]);
 const searchQuery = ref("");
-const originFilter = ref<"all" | "bolsa" | "proyectos">("all");
 const sexFilter = ref("all");
 const assigningKey = ref<string | null>(null);
+const qtyMap = ref<Record<string, number>>({});
 
-const countBolsa = computed(() => flowersList.value.filter((f) => f.bolsa_comun === 1).length);
-const countOtrosProyectos = computed(() => flowersList.value.filter((f) => f.bolsa_comun === 0).length);
+const countBolsa = computed(() => flowersList.value.filter((f) => Number(f.bolsa_comun) === 1).length);
+const totalBolsaCount = computed(() => flowersList.value.reduce((acc, f) => acc + (Number(f.cantidad) || 0), 0));
+
+const getItemKey = (item: any) => item.row_key || item.variedad_key;
+const getQty = (item: any) => {
+  const k = getItemKey(item);
+  const raw = qtyMap.value[k];
+  const max = Math.max(1, Number(item.cantidad) || 1);
+  if (!raw || raw < 1) return 1;
+  return Math.min(raw, max);
+};
+const setQty = (item: any, val: string) => {
+  const k = getItemKey(item);
+  const max = Math.max(1, Number(item.cantidad) || 1);
+  const n = Math.max(1, Math.min(max, parseInt(val, 10) || 1));
+  qtyMap.value[k] = n;
+};
 
 const effectiveProject = computed(() => {
   return props.currentProject || localStorage.getItem("selectedCdCntble") || localStorage.getItem("lastSelectedCdCntble") || "010105";
@@ -247,8 +252,9 @@ const loadExternalFlowers = async () => {
     const proj = effectiveProject.value;
     const res = await CrossingsService.getFloresOtrosProyectos(proj);
     flowersList.value = res.data || [];
+    qtyMap.value = {};
   } catch (err) {
-    console.error("Error al cargar flores de otros proyectos:", err);
+    console.error("Error al cargar flores de Bolsa Común:", err);
     toast.error("Error al cargar el catálogo de flores disponibles.");
   } finally {
     isLoading.value = false;
@@ -274,39 +280,47 @@ const isFemaleItem = (f: any): boolean => {
 
 const filteredFlowers = computed(() => {
   return flowersList.value.filter((f) => {
-    // Texto
     const text = searchQuery.value.toLowerCase().trim();
     const matchText =
       !text ||
       (f.vrdad && f.vrdad.toLowerCase().includes(text)) ||
       (f.nombre_proyecto && f.nombre_proyecto.toLowerCase().includes(text)) ||
-      (f.codigo_proyecto && f.codigo_proyecto.toLowerCase().includes(text));
+      (f.nombre_proyecto_origen && f.nombre_proyecto_origen.toLowerCase().includes(text)) ||
+      (f.nombre_caracter && f.nombre_caracter.toLowerCase().includes(text)) ||
+      (f.codigo_proyecto && String(f.codigo_proyecto).toLowerCase().includes(text));
 
-    // Origen
-    let matchOrigin = true;
-    if (originFilter.value === "bolsa") matchOrigin = f.bolsa_comun === 1;
-    if (originFilter.value === "proyectos") matchOrigin = f.bolsa_comun === 0;
-
-    // Sexo
     let matchSex = true;
     if (sexFilter.value === "Hembra") matchSex = isFemaleItem(f);
     else if (sexFilter.value === "Macho") matchSex = !isFemaleItem(f);
 
-    return matchText && matchOrigin && matchSex;
+    return matchText && matchSex;
   });
 });
 
 const assignFlower = async (item: any) => {
-  assigningKey.value = item.variedad_key;
+  const key = getItemKey(item);
+  assigningKey.value = key;
   try {
     const proj = effectiveProject.value;
-    await CrossingsService.enviarFlorAProyecto(item.variedad_key, proj, item.bolsa_comun);
-    toast.success(`Flor ${item.vrdad} asignada exitosamente a este proyecto.`);
+    const cantidad = getQty(item);
+    const caracterDestino = localStorage.getItem("filtroCaracterIndividual");
+    const res = await CrossingsService.assignFlowerToProject({
+      vrdad: item.vrdad,
+      id_pr_origen: item.id_pr,
+      id_crcter: item.id_crcter,
+      sxo: item.sxo,
+      polen: item.polen,
+      proyecto_destino: proj,
+      bolsa_comun: Number(item.bolsa_comun ?? 1),
+      cantidad,
+      caracter_destino: caracterDestino || null
+    });
+    toast.success(res?.data?.message || `Flor ${item.vrdad} asignada exitosamente a este proyecto.`);
     emit("flowerAssigned", item);
     await loadExternalFlowers();
-  } catch (err) {
+  } catch (err: any) {
     console.error("Error al asignar flor:", err);
-    toast.error("No se pudo asignar la flor al proyecto.");
+    toast.error(err?.response?.data?.message || "No se pudo asignar la flor al proyecto.");
   } finally {
     assigningKey.value = null;
   }

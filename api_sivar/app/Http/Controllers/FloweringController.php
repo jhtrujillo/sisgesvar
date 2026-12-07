@@ -18,7 +18,8 @@ class FloweringController extends Controller
     {
         try {
             $historico = $request->query('historico') === 'true';
-            $model = $this->floweringService->getFloweringList($historico);
+            $soloDisponibles = $request->query('disponibles') === 'true';
+            $model = $this->floweringService->getFloweringList($historico, $soloDisponibles);
 
             return response()->json($model);
         } catch (\Throwable $th) {

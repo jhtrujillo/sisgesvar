@@ -48,11 +48,20 @@
           </h1>
           <span class="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 bg-emerald-100 text-emerald-800 rounded-full"> Proyecto Final </span>
         </div>
-        <div class="flex flex-wrap items-center justify-between ml-9 text-xs text-slate-500">
+        <div class="flex flex-wrap items-center justify-between ml-9 text-xs text-slate-500 gap-2">
           <span>Confirme las sugerencias de cruzamientos viables generadas por proyecto.</span>
-          <span class="font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-100 mt-1 sm:mt-0">
-            Proyecto: {{ selectedCdCntble }}
-          </span>
+          <div class="flex items-center gap-2 mt-1 sm:mt-0">
+            <button
+              type="button"
+              @click="isExternalFlowersModalOpen = true"
+              class="flex items-center px-3 py-1 text-[11px] font-bold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg shadow-sm transition-all duration-200 cursor-pointer"
+            >
+              💼 Flores de Bolsa Común
+            </button>
+            <span class="font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-100">
+              Proyecto: {{ selectedCdCntble }}
+            </span>
+          </div>
         </div>
       </div>
 
@@ -1133,7 +1142,7 @@
             <!-- Estado de confirmación enviado a Bolsa Común -->
             <div v-if="floresEnviadasABolsa" class="bg-emerald-100/80 border border-emerald-300 text-emerald-800 px-3.5 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center space-x-2 animate-fade-in">
               <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path></svg>
-              <span>¡{{ totalFloresLibres }} flores libres enviadas a la Bolsa Común con éxito!</span>
+              <span>¡{{ floresEnviadasCount }} flores libres enviadas a la Bolsa Común con éxito!</span>
             </div>
 
             <!-- Botones de Acción Bolsa Común -->
@@ -1247,6 +1256,13 @@
     <!-- Drawer de Hoja de Vida de la Variedad (Quick Drawer) -->
     <VarietyProfileDrawer v-model:isOpen="isDrawerOpen" :varietyName="selectedVarietyForDrawer" />
 
+    <!-- Modal de Flores de Bolsa Común -->
+    <ExternalFlowersModal
+      v-model:isOpen="isExternalFlowersModalOpen"
+      :currentProject="selectedCdCntble"
+      @flowerAssigned="loadSuggestionCrossings"
+    />
+
     <!-- Modal de Comparación Lado a Lado -->
     <ParentComparatorModal
       v-model:isOpen="isComparatorOpen"
@@ -1309,6 +1325,7 @@ import { useSuggestionCrossingPerProjectStore } from "@/stores/crossingsuggestio
 import { useParametizeWeightedCrossingStore } from "@/stores/crossignparametizeweighted";
 import VarietyProfileDrawer from "@/components/VarietyProfileDrawer.vue";
 import ParentComparatorModal from "@/components/ParentComparatorModal.vue";
+import ExternalFlowersModal from "@/components/ExternalFlowersModal.vue";
 import SuggestionMasterDetail from "@/components/SuggestionMasterDetail.vue";
 import SuggestionTableDetail from "@/components/SuggestionTableDetail.vue";
 import * as XLSX from "xlsx";
@@ -1448,10 +1465,12 @@ const isFinished = ref(false);
 const resumenCrucesGuardados = ref<any[]>([]);
 
 // Modal Elegante de Finalización & Bolsa Común
+const isExternalFlowersModalOpen = ref(false);
 const showFinalizeModal = ref(false);
 const totalFloresUsadas = ref(0);
 const totalFloresLibres = ref(0);
 const floresEnviadasABolsa = ref(false);
+const floresEnviadasCount = ref(0);
 const isSendingBolsa = ref(false);
 
 function cerrarModalFinalizado() {
@@ -1465,11 +1484,17 @@ async function confirmarEnviarBolsaComun() {
   try {
     const projCode = selectedCdCntble.value || localStorage.getItem("lastSelectedCdCntble") || localStorage.getItem("selectedCdCntble") || "010105";
     const res = await CrossingsService.enviarFloresLibresABolsaComun(projCode);
-    floresEnviadasABolsa.value = true;
-    toast.success(res?.data?.message || `¡${totalFloresLibres.value} flores libres fueron enviadas a la Bolsa Común!`);
+    const updated = Number(res?.data?.updated_count ?? 0);
+    if (updated > 0) {
+      floresEnviadasCount.value = updated;
+      floresEnviadasABolsa.value = true;
+      toast.success(res?.data?.message || `¡${updated} flores libres fueron enviadas a la Bolsa Común!`);
+    } else {
+      toast.warning(res?.data?.message || "No había flores libres disponibles en este proyecto para enviar a la Bolsa Común.");
+    }
   } catch (err: any) {
     console.error("Error al enviar flores libres a Bolsa Común:", err);
-    toast.error("Ocurrió un error al enviar las flores a la Bolsa Común.");
+    toast.error(err?.response?.data?.error || "Ocurrió un error al enviar las flores a la Bolsa Común.");
   } finally {
     isSendingBolsa.value = false;
   }

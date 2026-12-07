@@ -157,7 +157,7 @@
           </div>
           <div>
             <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Variedades Únicas</div>
-            <div class="text-2xl font-black text-slate-800">{{ bolsaFlores.length }}</div>
+            <div class="text-2xl font-black text-slate-800">{{ uniqueVarietiesBolsa }}</div>
           </div>
         </div>
 
@@ -266,7 +266,7 @@
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100 font-semibold text-slate-700">
-              <tr v-for="item in filteredBolsaFlores" :key="item.variedad_key" class="hover:bg-emerald-50/40 transition-colors">
+              <tr v-for="item in filteredBolsaFlores" :key="item.row_key || item.variedad_key" class="hover:bg-emerald-50/40 transition-colors">
                 <td class="px-5 py-3.5 font-extrabold text-slate-800 text-sm">
                   <span
                     @click="openVarietyProfile(item.vrdad)"
@@ -448,6 +448,10 @@ const filteredBolsaFlores = computed(() => {
 
 const totalFloresBolsa = computed(() => {
   return bolsaFlores.value.reduce((acc, f) => acc + (parseInt(f.cantidad) || 0), 0);
+});
+
+const uniqueVarietiesBolsa = computed(() => {
+  return new Set(bolsaFlores.value.map((f) => f.vrdad).filter(Boolean)).size;
 });
 
 const countHembrasBolsa = computed(() => {

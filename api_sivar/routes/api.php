@@ -56,8 +56,10 @@ Route::group([
     Route::get('suggestionCrossings/{proyectos}/{proyecto}/{testigo}/{ambiente}', [\App\Http\Controllers\CrossingController::class, 'suggestionCrossings']);
     Route::get('suggestionCrossingsPerProject/{proyectos}/{proyecto}/{testigo}/{ambiente}/{caracter?}', [\App\Http\Controllers\CrossingController::class, 'suggestionCrossingsPerProject']);
     Route::get('/crossing/programming/change_proyect_flower/{variedad}/{proyecto}/{bolsa}', [\App\Http\Controllers\CrossingController::class, 'enviarFlorAProyecto']);
+    Route::post('/crossing/programming/assign_flower_to_project', [\App\Http\Controllers\CrossingController::class, 'assignFlowerToProject']);
     Route::get('/crossing/programming/flores_otros_proyectos', [\App\Http\Controllers\CrossingController::class, 'floresOtrosProyectos']);
     Route::get('/crossing/programming/devolver_flor_bolsa_comun/{variedad}/{proyecto}', [\App\Http\Controllers\CrossingController::class, 'devolverFlorABolsaComun']);
+    Route::post('/crossing/programming/return_flower_to_common_bag', [\App\Http\Controllers\CrossingController::class, 'returnFlowerToCommonBag']);
     Route::post('/crossing/programming/vaciar_bolsa_comun', [\App\Http\Controllers\CrossingController::class, 'vaciarBolsaComun']);
     Route::post('/crossing/programming/vaciar_todas_flores', [\App\Http\Controllers\CrossingController::class, 'vaciarTodasLasFlores']);
     Route::get('sugerenciasCruzamientosBolsaComun/{proyectos}/{proyecto}/{testigo}/{ambiente}', [\App\Http\Controllers\CrossingController::class, 'sugerenciasCruzamientosBolsaComun']);

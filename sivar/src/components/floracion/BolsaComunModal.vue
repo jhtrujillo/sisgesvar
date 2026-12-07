@@ -223,6 +223,7 @@ import { ref, computed, watch } from 'vue';
 import { useToast } from 'vue-toastification';
 import { Combobox, ComboboxInput, ComboboxButton, ComboboxOptions, ComboboxOption, TransitionRoot } from '@headlessui/vue';
 import CrossingsService from '@/services/crossings.services';
+import floweringService from '@/services/flowering.services';
 
 const props = defineProps({
   isOpen: Boolean,
@@ -236,6 +237,28 @@ const emit = defineEmits(['close', 'success']);
 const toast = useToast();
 
 const isSubmitting = ref(false);
+const isLoadingDisponibles = ref(false);
+const fetchedDisponibles = ref<any[]>([]);
+
+const loadAllDisponibles = async () => {
+  isLoadingDisponibles.value = true;
+  try {
+    const res = await floweringService.getDisponiblesFlowering();
+    if (Array.isArray(res?.data)) {
+      fetchedDisponibles.value = res.data;
+    }
+  } catch (err) {
+    console.error('Error al cargar flores disponibles para bolsa común:', err);
+  } finally {
+    isLoadingDisponibles.value = false;
+  }
+};
+
+watch(() => props.isOpen, (open) => {
+  if (open) {
+    loadAllDisponibles();
+  }
+});
 
 const handleVaciarBolsa = async () => {
   if (!window.confirm('¿Está seguro de vaciar la bolsa común? Todas las flores disponibles en bolsa común regresarán a su proyecto original.')) {
@@ -290,7 +313,8 @@ watch(() => form.value.caracter_id, () => {
 
 // Options logic
 const validBaseFlowers = computed(() => {
-  return props.floresDisponibles.filter(f => f.bolsa_comun === 0 && (f.estado === 0 || f.estado === '0'));
+  const source = fetchedDisponibles.value.length > 0 ? fetchedDisponibles.value : props.floresDisponibles;
+  return source.filter(f => Number(f.bolsa_comun) === 0 && (f.estado === 0 || f.estado === '0'));
 });
 
 // Projects
@@ -326,6 +350,8 @@ const characterOptions = computed(() => {
         const label = f.nmbre_crcter ? `${f.nmbre_crcter}` : `Carácter ${f.id_crcter}`; 
         optionsMap.set(f.id_crcter, { id: f.id_crcter, label: label });
       }
+    } else if (!optionsMap.has('__NULL__')) {
+      optionsMap.set('__NULL__', { id: '__NULL__', label: 'Sin Carácter' });
     }
   });
   return Array.from(optionsMap.values()).sort((a, b) => String(a.label).localeCompare(String(b.label)));
@@ -347,7 +373,9 @@ const filterOptions = computed(() => {
     if (form.value.proyecto_id) {
       subset = subset.filter(f => String(f.id_pr) === String(form.value.proyecto_id));
     }
-    if (form.value.caracter_id) {
+    if (form.value.caracter_id === '__NULL__') {
+      subset = subset.filter(f => f.id_crcter === null || f.id_crcter === undefined || f.id_crcter === '');
+    } else if (form.value.caracter_id) {
       subset = subset.filter(f => String(f.id_crcter) === String(form.value.caracter_id));
     }
   }

@@ -116,6 +116,17 @@ class CrossingController extends Controller
         }
     }
 
+    public function assignFlowerToProject(Request $request)
+    {
+        $result = $this->crossingService->asignarFloresAProyecto($request->all());
+
+        if ($result['status']) {
+            return response()->json($result, 200);
+        } else {
+            return response()->json($result, $result['code'] ?? 404);
+        }
+    }
+
     public function floresOtrosProyectos(Request $request)
     {
         $proyectoActual = $request->query('proyecto_actual', '');
@@ -130,6 +141,16 @@ class CrossingController extends Controller
             return response()->json(['message' => $result['message']]);
         } else {
             return response()->json(['message' => $result['message']], 404);
+        }
+    }
+
+    public function returnFlowerToCommonBag(Request $request)
+    {
+        $result = $this->crossingService->devolverFloresABolsaComun($request->all());
+        if ($result['status']) {
+            return response()->json($result, 200);
+        } else {
+            return response()->json($result, $result['code'] ?? 404);
         }
     }
 
@@ -393,6 +414,39 @@ class CrossingController extends Controller
         ]);
     }
 
+    private function resolveProjectId($proyecto): ?int
+    {
+        if ($proyecto === null) {
+            return null;
+        }
+        $raw = trim((string)$proyecto);
+        if ($raw === '' || strtolower($raw) === 'null' || strtolower($raw) === 'undefined' || strtolower($raw) === 'general') {
+            return null;
+        }
+
+        // 1. Buscar primero por cd_cntble exacto (códigos como '010120' empiezan en 0 y son < 100000 como entero)
+        $byCode = DB::connection('sivar')
+            ->table('remote_pg_sipro')
+            ->whereRaw('TRIM(CAST(cd_cntble AS TEXT)) = ?', [$raw])
+            ->value('id_prycto');
+        if ($byCode !== null) {
+            return (int)$byCode;
+        }
+
+        // 2. Si no coincidió con ningún cd_cntble y es numérico entero, buscar por id_prycto
+        if (ctype_digit($raw)) {
+            $byId = DB::connection('sivar')
+                ->table('remote_pg_sipro')
+                ->where('id_prycto', (int)$raw)
+                ->value('id_prycto');
+            if ($byId !== null) {
+                return (int)$byId;
+            }
+        }
+
+        return null;
+    }
+
     private function obtenerYDesactivarFlores($vrdad, $proyecto = null, $caracter = null, $cantidad = 1, &$usedIdsInBatch = [])
     {
         if ($cantidad <= 0) {
@@ -406,27 +460,15 @@ class CrossingController extends Controller
             $caracter = null;
         }
 
-        $idPrycto = null;
-        if (!empty($proyecto)) {
-            if (is_numeric($proyecto) && (int)$proyecto < 100000) {
-                $idPrycto = (int)$proyecto;
-            } else {
-                $projDb = DB::connection('sivar')
-                    ->table('remote_pg_sipro')
-                    ->where('cd_cntble', (string)$proyecto)
-                    ->first();
-                if ($projDb) {
-                    $idPrycto = $projDb->id_prycto;
-                }
-            }
-        }
+        $idPrycto = $this->resolveProjectId($proyecto);
 
         $query = DB::connection('sivar')
             ->table('floracion')
             ->where('vrdad', $vrdad)
             ->where(function ($q) {
-                $q->where('estado', 0)->orWhere('estado', '0');
+                $q->where('estado', '0');
             })
+            ->orderBy('bolsa_comun', 'asc')
             ->orderBy('fcha', 'desc')
             ->orderBy('id_flrcion', 'desc');
 
@@ -434,11 +476,10 @@ class CrossingController extends Controller
             $query->whereNotIn('id_flrcion', $usedIdsInBatch);
         }
 
+        // Las flores de un proyecto tienen bolsa_comun = 0 (las asignadas desde Bolsa Común ya se transfirieron con bolsa_comun = 0)
         $candQuery = clone $query;
         if ($idPrycto) {
-            $candQuery->where(function ($q) use ($idPrycto) {
-                $q->where('id_pr', $idPrycto)->orWhere('bolsa_comun', 1);
-            });
+            $candQuery->where('id_pr', $idPrycto)->where('bolsa_comun', 0);
         }
         if ($caracter !== null && is_numeric($caracter)) {
             $candQuery->where('id_crcter', (int)$caracter);
@@ -449,9 +490,7 @@ class CrossingController extends Controller
         if ($floresEncontradas->count() < $cantidad && $caracter !== null) {
             $candQuery2 = clone $query;
             if ($idPrycto) {
-                $candQuery2->where(function ($q) use ($idPrycto) {
-                    $q->where('id_pr', $idPrycto)->orWhere('bolsa_comun', 1);
-                });
+                $candQuery2->where('id_pr', $idPrycto)->where('bolsa_comun', 0);
             }
             $existingFound = $floresEncontradas->pluck('id_flrcion')->toArray();
             if (!empty($existingFound)) {
@@ -1013,63 +1052,46 @@ class CrossingController extends Controller
             return response()->json(['error' => 'Proyecto es requerido'], 400);
         }
 
-        $idPrycto = null;
-        if (is_numeric($proyecto) && (int)$proyecto < 100000) {
-            $idPrycto = (int)$proyecto;
-        } else {
-            $projDb = DB::connection('sivar')
-                ->table('remote_pg_sipro')
-                ->where('cd_cntble', (string)$proyecto)
-                ->first();
-            if ($projDb) {
-                $idPrycto = $projDb->id_prycto;
-            }
+        $idPrycto = $this->resolveProjectId($proyecto);
+        if (!$idPrycto) {
+            return response()->json(['error' => 'No se encontró el proyecto especificado en SIVAR.'], 404);
         }
 
-        $fechai = Carbon::yesterday()->format('Y-m-d');
-        $fechaf = Carbon::today()->format('Y-m-d');
-
-        $query = DB::connection('sivar')
+        $hoy = Carbon::today()->format('Y-m-d');
+        $updatedCount = DB::connection('sivar')
             ->table('floracion')
-            ->whereBetween('fcha', [$fechai, $fechaf])
-            ->where(function ($q) {
-                $q->where('estado', 0)->orWhere('estado', '0');
-            })
-            ->where('bolsa_comun', 0);
-
-        if ($idPrycto) {
-            $query->where('id_pr', $idPrycto);
-        }
-
-        $updatedCount = $query->update(['bolsa_comun' => 1]);
+            ->where('estado', '0')
+            ->where('bolsa_comun', 0)
+            ->where('id_pr', $idPrycto)
+            ->update([
+                'bolsa_comun' => 1,
+                'fcha' => $hoy,
+            ]);
 
         return response()->json([
             'success' => true,
             'updated_count' => $updatedCount,
-            'message' => "Se enviaron {$updatedCount} flores libres a la Bolsa Común con éxito."
+            'message' => $updatedCount > 0
+                ? "Se enviaron {$updatedCount} flores libres a la Bolsa Común con éxito."
+                : 'No había flores libres disponibles en este proyecto para enviar a la Bolsa Común.'
         ]);
     }
 
     public function manualSendToCommonBag(Request $request)
     {
-        $tipoFiltro = $request->input('tipo_filtro'); // 'variedad', 'caracter', 'proyecto_caracter'
+        $tipoFiltro = $request->input('tipo_filtro'); // 'variedad', 'caracter', 'proyecto_caracter', 'completo'
         $valorFiltro = $request->input('valor_filtro');
         $proyectoId = $request->input('proyecto_id');
+        $caracterId = $request->input('caracter_id');
         $cantidad = (int)$request->input('cantidad');
 
         if (!in_array($tipoFiltro, ['variedad', 'caracter', 'proyecto_caracter', 'completo']) || empty($valorFiltro) || $cantidad <= 0) {
             return response()->json(['error' => 'Parámetros inválidos.'], 400);
         }
 
-        $fechai = Carbon::yesterday()->format('Y-m-d');
-        $fechaf = Carbon::today()->format('Y-m-d');
-
         $query = DB::connection('sivar')
             ->table('floracion')
-            ->whereBetween('fcha', [$fechai, $fechaf])
-            ->where(function ($q) {
-                $q->where('estado', 0)->orWhere('estado', '0');
-            })
+            ->where('estado', '0')
             ->where('bolsa_comun', 0);
 
         if ($tipoFiltro === 'variedad') {
@@ -1077,15 +1099,22 @@ class CrossingController extends Controller
         } else if ($tipoFiltro === 'caracter') {
             $query->where('id_crcter', $valorFiltro);
         } else if ($tipoFiltro === 'proyecto_caracter') {
-            $query->where('id_crcter', $valorFiltro)->where('id_pr', $proyectoId);
+            $resolvedPr = $this->resolveProjectId($proyectoId) ?? $proyectoId;
+            $query->where('id_crcter', $valorFiltro)->where('id_pr', $resolvedPr);
         } else if ($tipoFiltro === 'completo') {
-            $query->where('id_pr', $proyectoId)
-                  ->where('id_crcter', $request->input('caracter_id'))
+            $resolvedPr = $this->resolveProjectId($proyectoId) ?? $proyectoId;
+            $query->where('id_pr', $resolvedPr)
                   ->where('vrdad', $valorFiltro);
+            if ($caracterId === '__NULL__') {
+                $query->whereNull('id_crcter');
+            } elseif ($caracterId !== null && $caracterId !== '') {
+                $query->where('id_crcter', $caracterId);
+            }
         }
 
-        // Obtener los IDs para limitar la cantidad
-        $ids = $query->orderBy('fcha', 'asc') // Priorizar las más antiguas
+        // Priorizar las flores más recientes para que correspondan a la floración activa
+        $ids = $query->orderBy('fcha', 'desc')
+            ->orderBy('id_flrcion', 'desc')
             ->limit($cantidad)
             ->pluck('id_flrcion');
 
@@ -1093,10 +1122,14 @@ class CrossingController extends Controller
             return response()->json(['error' => 'No se encontraron flores disponibles que coincidan con la búsqueda.'], 404);
         }
 
+        $hoy = Carbon::today()->format('Y-m-d');
         $updatedCount = DB::connection('sivar')
             ->table('floracion')
             ->whereIn('id_flrcion', $ids)
-            ->update(['bolsa_comun' => 1]);
+            ->update([
+                'bolsa_comun' => 1,
+                'fcha' => $hoy,
+            ]);
 
         return response()->json([
             'success' => true,
