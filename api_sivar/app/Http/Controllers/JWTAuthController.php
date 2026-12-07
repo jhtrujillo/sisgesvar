@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Auth;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use JWTFactory;
+use Tymon\JWTAuth\Exceptions\JWTException;
 
 
 // controlador para autenticación de usuario
@@ -18,7 +19,7 @@ class JWTAuthController extends Controller
      */
     public function __construct()
     {
-        $this->middleware('auth:api', ['except' => ['login']]);
+        $this->middleware('auth:api', ['except' => ['login', 'refresh']]);
     }
 
     /**
@@ -62,7 +63,11 @@ class JWTAuthController extends Controller
      */
     public function logout()
     {
-        auth('api')->logout();
+        try {
+            auth('api')->logout();
+        } catch (JWTException $e) {
+            // Token already invalidated or expired; proceed cleanly
+        }
 
         return response()->json(['message' => 'Successfully logged out']);
     }
@@ -74,7 +79,11 @@ class JWTAuthController extends Controller
      */
     public function refresh()
     {
-        return $this->respondWithToken(auth('api')->refresh());
+        try {
+            return $this->respondWithToken(auth('api')->refresh());
+        } catch (JWTException $e) {
+            return response()->json(['error' => 'Token could not be refreshed'], 401);
+        }
     }
 
     /**

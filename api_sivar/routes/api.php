@@ -43,8 +43,8 @@ Route::group([
     // Route::get('getParentsRecursion/{var}', [\App\Http\Controllers\VarietyController::class, 'getParentsRecursion']);
     Route::get('getParentsRecursion/{var}/{parents}/{relationship}/{type}', [\App\Http\Controllers\VarietyController::class, 'getParentsRecursion']);
     Route::get('getParentsNivelRecursion/{var}/{parents}/{relationship}/{type}/{nivel}', [\App\Http\Controllers\VarietyController::class, 'getParentsNivelRecursion']);
-    Route::get('getParentsLevel/{var}', [\App\Http\Controllers\VarietyController::class, 'getParentsLevel']);
-    Route::get('getParents/{var}', [\App\Http\Controllers\VarietyController::class, 'getParents']);
+    Route::get('getParentsLevel/{var}', [\App\Http\Controllers\VarietyController::class, 'getParentsLevel'])->where('var', '.*');
+    Route::get('getParents/{var}', [\App\Http\Controllers\VarietyController::class, 'getParents'])->where('var', '.*');
 
     Route::get('crossingList', [\App\Http\Controllers\CrossingController::class, 'crossingList']);
     Route::get('crossingInitialData', [\App\Http\Controllers\CrossingController::class, 'crossingInitialData']);

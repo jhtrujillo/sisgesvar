@@ -175,7 +175,7 @@
 </style>
 
 <script setup lang="ts">
-import { ref, onMounted, computed } from "vue";
+import { ref, onMounted, onUnmounted, computed } from "vue";
 import { useVarietysStore } from "@/stores/varietys";
 import varietysService from "@/services/varietys.services";
 import BaseButton from "@/components/BaseButton.vue";
@@ -215,17 +215,28 @@ onMounted(async () => {
   await varietysListsStore.getVarietys();
 });
 
+let blurTimer: ReturnType<typeof setTimeout> | null = null;
+
+onUnmounted(() => {
+  if (blurTimer) {
+    clearTimeout(blurTimer);
+    blurTimer = null;
+  }
+});
+
 const filteredVarieties = computed(() => {
   const query = searchQuery.value.toLowerCase().trim();
-  if (!query) return varietysListsStore.VarietysList;
-  return varietysListsStore.VarietysList.filter((v: any) => 
-    v.nm_vrdad.toLowerCase().includes(query)
+  const list = Array.isArray(varietysListsStore.VarietysList) ? varietysListsStore.VarietysList : [];
+  if (!query) return list;
+  return list.filter((v: any) =>
+    String(v?.nm_vrdad || "").toLowerCase().includes(query)
   );
 });
 
 const onBlurInput = () => {
   // Retrasamos un poco el cierre para que permita el evento mousedown en las opciones
-  setTimeout(() => {
+  if (blurTimer) clearTimeout(blurTimer);
+  blurTimer = setTimeout(() => {
     showDropdown.value = false;
   }, 150);
 };

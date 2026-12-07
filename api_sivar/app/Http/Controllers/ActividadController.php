@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Models\Actividad;
 use Illuminate\Http\Request;
-use Inertia\Inertia;
 
 class ActividadController extends Controller
 {

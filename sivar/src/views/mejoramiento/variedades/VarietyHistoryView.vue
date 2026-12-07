@@ -100,16 +100,9 @@ onMounted(async (): Promise<void> => {
   await varietyStore.getVariety();
 });
 
-watch([selectedVariety, selectedState, selectedType], async ([selectedVariety, selectedState, selectedType]) => {
-  if (selectedVariety && selectedState !== null && selectedType !== null) {
-    const variety = selectedVariety;
-    console.log(variety);
-    const state = selectedState;
-    console.log(state);
-    const type = selectedType;
-    console.log(type);
+watch([selectedVariety, selectedState, selectedType], async ([variety, state, type]) => {
+  if (variety && state !== null && type !== null) {
     await varietyHistoryStore.getVarietyHistory(variety, state, type);
-    console.log(varietyHistoryStore.varietyHistory);
   }
 });
 const columnsInfo: Array<Column> = [

@@ -17,7 +17,6 @@
       <button
         type="button"
         class="p-2 text-slate-600 hover:text-cenicana-800 hover:bg-slate-100 rounded-lg transition-colors duration-200 md:hidden absolute right-6 top-3 cursor-pointer focus:outline-none"
-        :class="[open]"
         @click="MenuOpen()"
       >
         <svg v-if="!open" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-6 h-6">
@@ -106,16 +105,11 @@ const linksStore = useLinksStore();
 onMounted(async () => {
   await linksStore.getLinks();
 });
-onMounted(async () => {});
 const userStore = useUserStore();
 const logout = () => {
   userStore.logout();
 };
-let isVisible = ref(false);
-function toggleVisbility() {
-  isVisible.value = !isVisible.value;
-}
-let open = ref(true);
+const open = ref(true);
 function MenuOpen() {
   open.value = !open.value;
 }

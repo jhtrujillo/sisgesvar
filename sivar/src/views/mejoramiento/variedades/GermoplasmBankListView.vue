@@ -156,18 +156,25 @@
 <script setup lang="ts">
 import { useGermoplasmBankStore } from "@/stores/germoplasm";
 import * as XLSX from "xlsx";
-import { ref, computed, onMounted, watch } from "vue";
+import { ref, computed, onMounted, onUnmounted, watch } from "vue";
 
 const GermoplasmBankStore = useGermoplasmBankStore();
 const searchText = ref("");
 
-let searchTimeout: any;
+let searchTimeout: ReturnType<typeof setTimeout> | null = null;
 watch(searchText, (newVal) => {
-  clearTimeout(searchTimeout);
+  if (searchTimeout) clearTimeout(searchTimeout);
   searchTimeout = setTimeout(() => {
     GermoplasmBankStore.currentPage = 1;
     GermoplasmBankStore.getGermoplasmBank(newVal);
   }, 300);
+});
+
+onUnmounted(() => {
+  if (searchTimeout) {
+    clearTimeout(searchTimeout);
+    searchTimeout = null;
+  }
 });
 const firstPage = async () => {
   if (GermoplasmBankStore.currentPage > 1) {

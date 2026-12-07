@@ -25,9 +25,9 @@ export const useUserStore = defineStore(
 
         const result = await userService.login(model);
 
-        if (result.data.access_token) {
+        if (result.data?.access_token) {
           token.value = result.data.access_token;
-          refresh.value = result.data.refresh;
+          refresh.value = "";
 
           const resultInfo = await userService.getUserInfo();
           if (resultInfo.status === 200) {
@@ -35,7 +35,10 @@ export const useUserStore = defineStore(
           }
           router.push(ROUTE_HOME);
         } else if (result.data) {
-          mainStore.error = result.data;
+          mainStore.error =
+            typeof result.data === "string"
+              ? result.data
+              : result.data.error || result.data.message || "Error de autenticación";
         } else {
           mainStore.error = "Authentication Failed";
         }
@@ -46,12 +49,21 @@ export const useUserStore = defineStore(
       }
     };
 
-    const logout = () => {
+    const logout = (notifyServer = true) => {
+      const currentToken = token.value;
       token.value = "";
       refresh.value = "";
-      userInfo.value = {} as User;
+      userInfo.value = undefined;
 
-      router.push(ROUTE_LOGIN);
+      if (notifyServer && currentToken) {
+        userService.logout(currentToken).catch(() => {
+          // Ignorar errores de red o token ya expirado al cerrar sesión
+        });
+      }
+
+      if (router.currentRoute.value.path !== ROUTE_LOGIN) {
+        router.push(ROUTE_LOGIN);
+      }
     };
 
     const isAuthenticated = computed(() => {

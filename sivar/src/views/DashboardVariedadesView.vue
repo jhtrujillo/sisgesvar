@@ -319,8 +319,6 @@ import BackButton from "@/components/BackButton.vue";
 const linksStore = useLinksStore();
 
 onMounted(async () => {
-  console.log("carga los links");
-
   await linksStore.getLinks();
 });
 </script>

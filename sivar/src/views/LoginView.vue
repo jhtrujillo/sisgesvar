@@ -103,7 +103,6 @@ const Login = () => {
 };
 
 watch(error, () => {
-  console.log(error);
   if (error.value) {
     toast.error(error.value);
   }

@@ -6,12 +6,15 @@ export async function getVarietysList() {
   return await api.get(urls.API_VARIETYSLIST, {}, true);
 }
 
+const encodeVarietyPath = (varName: string) =>
+  String(varName).split("/").map(encodeURIComponent).join("/");
+
 export async function getVarietyProfile(varName: string) {
-  return await api.get(`${urls.API_VARIETY_PROFILE}/${varName}`, {}, true);
+  return await api.get(`${urls.API_VARIETY_PROFILE}/${encodeVarietyPath(varName)}`, {}, true);
 }
 
 export async function getVarietyCrossingsHistory(varName: string) {
-  return await api.get(`${urls.API_VARIETY_CROSSINGS_HISTORY}/${varName}`, {}, true);
+  return await api.get(`${urls.API_VARIETY_CROSSINGS_HISTORY}/${encodeVarietyPath(varName)}`, {}, true);
 }
 
 export async function createVariety(nm_vrdad: string) {

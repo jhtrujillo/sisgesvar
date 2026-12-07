@@ -146,8 +146,6 @@ import { useLinksStore } from "@/stores/links";
 const linksStore = useLinksStore();
 
 onMounted(async () => {
-  console.log("carga los links");
-
   await linksStore.getLinks();
 });
 
