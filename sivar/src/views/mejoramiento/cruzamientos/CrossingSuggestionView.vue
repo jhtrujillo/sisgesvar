@@ -269,8 +269,8 @@ interface Viabilidad {
   varA: string;
   varB: string;
   viabilidad: boolean;
-  vm: string;
-  vm2: string;
+  vm: string | number | null;
+  vm2: string | number | null;
 }
 
 const SuggestionCrossingStore = useSuggestionCrossingStore();
@@ -441,12 +441,12 @@ async function exportarDesempenoIndividual() {
     const floresEIII = filterData.flores_eiii || [];
     const testigoLimpio = filterData.testigo_limpio || {};
 
-    const findVarietyData = (varName) => {
+    const findVarietyData = (varName: string) => {
       if (!varName) return undefined;
       const cleanVar = varName.trim().toUpperCase();
-      let data = floresBG.find((f) => f.vrdad && f.vrdad.trim().toUpperCase() === cleanVar);
-      if (!data) data = floresPR.find((f) => f.vrdad && f.vrdad.trim().toUpperCase() === cleanVar);
-      if (!data) data = floresEIII.find((f) => f.vrdad && f.vrdad.trim().toUpperCase() === cleanVar);
+      let data = floresBG.find((f: any) => f.vrdad && f.vrdad.trim().toUpperCase() === cleanVar);
+      if (!data) data = floresPR.find((f: any) => f.vrdad && f.vrdad.trim().toUpperCase() === cleanVar);
+      if (!data) data = floresEIII.find((f: any) => f.vrdad && f.vrdad.trim().toUpperCase() === cleanVar);
       return data;
     };
 
@@ -465,14 +465,14 @@ async function exportarDesempenoIndividual() {
 
     const headersVM = ["Variedad Evaluada", "Rol (Madre/Padre)", "Característica", "Nivel Obtenido", "Porcentaje (%)", "Aporte al VM (Nivel × % / 100)"];
 
-    const rows = [];
-    const rowsVM = [];
+    const rows: any[] = [];
+    const rowsVM: any[] = [];
     const procesadas = new Set();
 
     if (viabilidad.length > 0) {
-      viabilidad.forEach((row) => {
+      viabilidad.forEach((row: any[]) => {
         if (row && row.length > 0) {
-          row.forEach((cell) => {
+          row.forEach((cell: any) => {
             if (cell) {
               [
                 { varName: cell.varA, rol: "Madre", florData: findVarietyData(cell.varA) },

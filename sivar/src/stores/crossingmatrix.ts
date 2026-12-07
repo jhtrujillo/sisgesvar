@@ -7,7 +7,7 @@ export const useMatrixCrossingStore = defineStore(
   "matrixCrossing",
   () => {
     // Estado para almacenar el el formato de superintendencia
-    const matrixCrossingsFilter = ref<Matrix[]>([]);
+    const matrixCrossingsFilter = ref<Partial<Matrix>>({});
     const cruzamientosSeleccionados = ref<CruzamientoSeleccionado[]>([]);
     const getMatrixCrossingList = async (proyectos: string, proyecto: string, testigo: string, ambiente: string, caracter?: string | null): Promise<void> => {
       try {

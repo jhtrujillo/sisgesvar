@@ -352,51 +352,14 @@ class CrossingService
         if (!$caracter) {
             return;
         }
-        $rawIds = array_values(array_filter(array_map('trim', explode(',', (string) $caracter)), fn($v) => $v !== '' && is_numeric($v)));
+        $rawIds = array_values(array_filter(array_map('trim', explode(',', (string) $caracter)), fn($v) => $v !== '' && ctype_digit($v)));
         if (empty($rawIds)) {
             return;
         }
 
-        $expandedIds = array_map('intval', $rawIds);
-
-        // Cruzar nombres equivalentes entre proyecto_caracteres.id y caracteres.id_crcter
-        $nombresProy = DB::connection('sivar')->table('proyecto_caracteres')
-            ->whereIn('id', $expandedIds)
-            ->pluck('nombre')
-            ->map(fn($n) => mb_strtoupper(trim((string) $n)))
-            ->filter()
-            ->unique()
-            ->values()
-            ->all();
-
-        if (!empty($nombresProy)) {
-            $idsCatalogo = DB::connection('sivar')->table('caracteres')
-                ->whereIn(DB::raw('UPPER(TRIM(nmbre_crcter))'), $nombresProy)
-                ->pluck('id_crcter')
-                ->map(fn($id) => (int) $id)
-                ->all();
-            $expandedIds = array_values(array_unique(array_merge($expandedIds, $idsCatalogo)));
-        }
-
-        $nombresCat = DB::connection('sivar')->table('caracteres')
-            ->whereIn('id_crcter', $expandedIds)
-            ->pluck('nmbre_crcter')
-            ->map(fn($n) => mb_strtoupper(trim((string) $n)))
-            ->filter()
-            ->unique()
-            ->values()
-            ->all();
-
-        if (!empty($nombresCat)) {
-            $idsProy = DB::connection('sivar')->table('proyecto_caracteres')
-                ->whereIn(DB::raw('UPPER(TRIM(nombre))'), $nombresCat)
-                ->pluck('id')
-                ->map(fn($id) => (int) $id)
-                ->all();
-            $expandedIds = array_values(array_unique(array_merge($expandedIds, $idsProy)));
-        }
-
-        $query->whereIn('floracion.id_crcter', $expandedIds);
+        // floracion.id_crcter referencia directamente a caracteres.id_crcter (sin expansión cruzada que mezcle IDs colisionados)
+        $canonicalIds = array_values(array_unique(array_map('intval', $rawIds)));
+        $query->whereIn('floracion.id_crcter', $canonicalIds);
     }
 
     /**
@@ -447,20 +410,18 @@ class CrossingService
         $polenAvgSql = "ROUND(AVG(NULLIF(REPLACE(CAST(\"floracion\".\"polen\" AS TEXT), ',', '.'), '')::numeric), 1) as polen";
 
         if ($includeMeta) {
+            // Agrupar a nivel variedad + sexo + proyecto para evitar filas/columnas duplicadas cuando una variedad
+            // combina flores propias e importadas de Bolsa Común con distinto id_crcter.
             $q->groupBy(
                 'floracion.vrdad',
                 'floracion.sxo',
                 'floracion.id_pr',
-                'caracteres.id_crcter',
-                'caracteres.nmbre_crcter',
-                'proyecto_caracteres.id',
-                'proyecto_caracteres.nombre',
                 'remote_pg_sipro.nm_prycto'
             )->select(DB::raw(
                 "\"floracion\".\"vrdad\", COUNT(DISTINCT \"floracion\".\"id_flrcion\") as cantidad_flores, " .
                 "\"floracion\".\"sxo\", {$polenAvgSql}, \"floracion\".\"id_pr\", " .
-                "COALESCE(\"caracteres\".\"nmbre_crcter\", \"proyecto_caracteres\".\"nombre\") as id_crcter, " .
-                "COALESCE(\"caracteres\".\"id_crcter\", \"proyecto_caracteres\".\"id\") as id_caracter, " .
+                "STRING_AGG(DISTINCT COALESCE(\"caracteres\".\"nmbre_crcter\", \"proyecto_caracteres\".\"nombre\"), ', ') as id_crcter, " .
+                "MAX(\"floracion\".\"id_crcter\") as id_caracter, " .
                 "\"remote_pg_sipro\".\"nm_prycto\" as nombre_proyecto, {$traitsSql}"
             ))->orderByRaw('polen ASC NULLS LAST');
         } else {
@@ -534,16 +495,16 @@ class CrossingService
             ->join('floracion', 'floracion.id_pr', '=', 'remote_pg_sipro.id_prycto')
             ->groupBy('remote_pg_sipro.id_prycto', 'remote_pg_sipro.nm_prycto', 'remote_pg_sipro.cd_cntble')
             ->havingRaw('count(*) > 0')
-            ->whereBetween('floracion.fcha', [Carbon::yesterday(), Carbon::today()])
-            ->where('floracion.estado', '=', 0)
+            ->whereBetween('floracion.fcha', [$fechai, $fechaf])
+            ->where('floracion.estado', '=', '0')
             ->select('id_prycto', 'cd_cntble')
             ->get();
 
         $flores = DB::connection('sivar')->table('floracion')
             ->join('remote_pg_sipro', 'remote_pg_sipro.id_prycto', '=', 'floracion.id_pr')
-            ->leftJoin('proyecto_caracteres', 'proyecto_caracteres.id', '=', 'floracion.id_crcter')
+            ->leftJoin('caracteres', 'caracteres.id_crcter', '=', 'floracion.id_crcter')
             ->whereBetween('floracion.fcha', [$fechai, $fechaf])
-            ->where('floracion.estado', '=', 0)
+            ->where('floracion.estado', '=', '0')
             ->where('floracion.bolsa_comun', '=', 0)
             ->select(DB::raw('count(*) as numero, floracion.vrdad, floracion.id_pr, floracion.id_crcter'))
             ->groupBy('floracion.vrdad', 'floracion.id_pr', 'floracion.id_crcter')
@@ -639,18 +600,37 @@ class CrossingService
         $fechaf = Carbon::today()->format('Y-m-d');
         $fechai = Carbon::yesterday()->format('Y-m-d');
 
+        $rawProy = trim((string) $proy);
+        $isGeneralOrAll = ($rawProy === '' || strtolower($rawProy) === 'general' || strtolower($rawProy) === 'all');
+        $resolvedIdProy = $isGeneralOrAll ? null : $this->resolveProjectId($rawProy);
+
+        if (!$isGeneralOrAll && !$resolvedIdProy) {
+            return response()->json([
+                'flores' => [],
+                'viabilidades' => [],
+                'distancias' => [],
+                'testigo_limpio' => $this->obtenerVariedadTestigo($testigo, $ambiente),
+                'flores_bg' => [],
+                'flores_pr' => [],
+                'flores_eiii' => [],
+            ]);
+        }
+
         $floresQuery = DB::connection('sivar')->table('floracion')
             ->join('remote_pg_sipro', 'remote_pg_sipro.id_prycto', '=', 'floracion.id_pr')
-            ->leftJoin('proyecto_caracteres', 'proyecto_caracteres.id', '=', 'floracion.id_crcter')
-            ->where('remote_pg_sipro.id_prycto', $proy)
+            ->leftJoin('caracteres', 'caracteres.id_crcter', '=', 'floracion.id_crcter')
             ->whereBetween('floracion.fcha', [$fechai, $fechaf])
-            ->where('floracion.estado', '=', 0)
+            ->where('floracion.estado', '=', '0')
             ->where('floracion.bolsa_comun', '=', 0);
+
+        if ($resolvedIdProy) {
+            $floresQuery->where('remote_pg_sipro.id_prycto', $resolvedIdProy);
+        }
 
         $this->aplicarFiltroCaracter($floresQuery, $caracter);
 
         $flores = $floresQuery
-            ->select(DB::raw('count(*) as numero, floracion.vrdad, floracion.id_pr, floracion.id_crcter'))
+            ->select(DB::raw('count(*) as numero, floracion.vrdad, floracion.id_pr, floracion.id_crcter, MAX(floracion.vivero) as vivero'))
             ->groupBy('floracion.vrdad', 'floracion.id_pr', 'floracion.id_crcter')
             ->orderBy('floracion.vrdad', 'desc')
             ->get();
@@ -659,7 +639,7 @@ class CrossingService
         $opts = [
             'fechai' => $fechai,
             'fechaf' => $fechaf,
-            'id_prycto' => $proy,
+            'id_prycto' => $resolvedIdProy,
             'bolsa_comun' => 0,
             'caracter' => $caracter,
             'ambiente' => $ambiente,
@@ -708,7 +688,7 @@ class CrossingService
                   ->orWhere('cruzamientos.vrdad_pdre4', 'ilike', '%' . $search . '%')
                   ->orWhere('cruzamientos.vrdad_pdre5', 'ilike', '%' . $search . '%')
                   ->orWhere('cruzamientos.pdgree', 'ilike', '%' . $search . '%')
-                  ->orWhere('cruzamientos.id_crzmnto', 'like', '%' . $search . '%')
+                  ->orWhereRaw('CAST(cruzamientos.id_crzmnto AS TEXT) ILIKE ?', ['%' . $search . '%'])
                   ->orWhere('floracion.vivero', 'ilike', '%' . $search . '%');
             });
         }
@@ -987,7 +967,15 @@ class CrossingService
         }
         $firstId = (int)$ids[0];
 
-        // Si corresponde a proyecto_caracteres, mapear primero por nombre exacto a caracteres.id_crcter
+        // 1. Verificar primero contra el catálogo canónico caracteres.id_crcter (sin riesgo de colisión con proyecto_caracteres)
+        $directCatId = DB::connection('sivar')->table('caracteres')
+            ->where('id_crcter', $firstId)
+            ->value('id_crcter');
+        if ($directCatId !== null) {
+            return (int)$directCatId;
+        }
+
+        // 2. Respaldo solo si el ID no existe en caracteres: mapear por nombre desde proyecto_caracteres
         $proyCarNombre = DB::connection('sivar')->table('proyecto_caracteres')
             ->where('id', $firstId)
             ->value('nombre');
@@ -1000,20 +988,80 @@ class CrossingService
             }
         }
 
-        $directCatId = DB::connection('sivar')->table('caracteres')
-            ->where('id_crcter', $firstId)
-            ->value('id_crcter');
+        return null;
+    }
 
-        return $directCatId !== null ? (int)$directCatId : null;
+    /**
+     * Parsea tokens en formato "<variedad>_<id_pr>_<id_crcter>" leyendo los metadatos
+     * desde la derecha para soportar nombres de variedades que contengan guiones bajos "_".
+     */
+    public static function parseFlorToken(?string $token): array
+    {
+        $raw = trim((string) $token);
+        if ($raw === '') {
+            return ['vrdad' => '', 'id_pr' => null, 'id_crcter' => null];
+        }
+
+        $explicitNullCaracter = false;
+        if (str_ends_with($raw, '___NULL__')) {
+            $raw = substr($raw, 0, -strlen('__NULL__'));
+            $explicitNullCaracter = true;
+        }
+
+        $cleanPart = static function (?string $val): ?string {
+            if ($val === null) {
+                return null;
+            }
+            $v = trim($val);
+            if ($v === '' || strtolower($v) === 'null' || strtolower($v) === 'undefined') {
+                return null;
+            }
+            return $v;
+        };
+
+        $isTokenMeta = static function (string $val): bool {
+            $v = strtolower(trim($val));
+            return $v === '' || $v === 'null' || $v === 'undefined' || $v === 'general' || preg_match('/^[0-9,]+$/', $v) === 1;
+        };
+
+        if (preg_match('/^(.*)_([^_]*)_([^_]*)$/', $raw, $m) && $isTokenMeta($m[2]) && $isTokenMeta($m[3])) {
+            $idPrRaw = $cleanPart($m[2]);
+            if ($idPrRaw !== null) {
+                $idPrRaw = trim((string) preg_replace('/^9999/', '', $idPrRaw));
+                $idPrRaw = $idPrRaw !== '' ? $idPrRaw : null;
+            }
+            $carRaw = $explicitNullCaracter ? null : $cleanPart($m[3]);
+            return [
+                'vrdad' => trim($m[1]),
+                'id_pr' => $idPrRaw,
+                'id_crcter' => $carRaw,
+            ];
+        }
+
+        if (preg_match('/^(.*)_([^_]*)$/', $raw, $m) && $isTokenMeta($m[2])) {
+            $idPrRaw = $cleanPart($m[2]);
+            if ($idPrRaw !== null) {
+                $idPrRaw = trim((string) preg_replace('/^9999/', '', $idPrRaw));
+                $idPrRaw = $idPrRaw !== '' ? $idPrRaw : null;
+            }
+            return [
+                'vrdad' => trim($m[1]),
+                'id_pr' => $idPrRaw,
+                'id_crcter' => null,
+            ];
+        }
+
+        return ['vrdad' => $raw, 'id_pr' => null, 'id_crcter' => null];
     }
 
     public function enviarABolsaComun($variedad)
     {
         $hoy = Carbon::today()->format('Y-m-d');
-        $info = explode("_", (string)$variedad);
-        $vrdad = $info[0] ?? '';
-        $idPr = $info[1] ?? null;
-        $idCrcter = $info[2] ?? null;
+        $ayer = Carbon::yesterday()->format('Y-m-d');
+        $parsed = self::parseFlorToken((string) $variedad);
+        $vrdad = $parsed['vrdad'];
+        $idPr = $parsed['id_pr'];
+        $idCrcter = $parsed['id_crcter'];
 
         if ($vrdad === '') {
             return ['status' => false, 'message' => 'Variedad no especificada'];
@@ -1021,12 +1069,16 @@ class CrossingService
 
         $query = Flowering::where('floracion.estado', '=', '0')
             ->where('floracion.bolsa_comun', '=', 0)
-            ->where('floracion.vrdad', '=', $vrdad);
+            ->where('floracion.vrdad', '=', $vrdad)
+            ->whereBetween('floracion.fcha', [$ayer, $hoy]);
 
-        if ($idPr !== null && is_numeric($idPr)) {
-            $query->where('floracion.id_pr', '=', (int)$idPr);
+        if ($idPr !== null && $idPr !== '') {
+            $resolvedPr = $this->resolveProjectId($idPr);
+            if ($resolvedPr !== null) {
+                $query->where('floracion.id_pr', '=', $resolvedPr);
+            }
         }
-        if ($idCrcter !== null && is_numeric($idCrcter)) {
+        if ($idCrcter !== null && $idCrcter !== '' && ctype_digit((string)$idCrcter)) {
             $query->where('floracion.id_crcter', '=', (int)$idCrcter);
         }
 
@@ -1044,15 +1096,12 @@ class CrossingService
 
     public function enviarFlorAProyecto($variedad, $proyecto, $bolsa)
     {
-        $var = explode("_", (string)$variedad);
-        $idPrOrigin = str_replace("9999", "", $var[1] ?? '');
-        $idCrcter = $var[2] ?? null;
-        $vrdadName = $var[0] ?? '';
+        $parsed = self::parseFlorToken((string) $variedad);
 
         return $this->asignarFloresAProyecto([
-            'vrdad' => $vrdadName,
-            'id_pr_origen' => $idPrOrigin !== '' ? $idPrOrigin : null,
-            'id_crcter' => $idCrcter,
+            'vrdad' => $parsed['vrdad'],
+            'id_pr_origen' => $parsed['id_pr'],
+            'id_crcter' => $parsed['id_crcter'],
             'proyecto_destino' => $proyecto,
             'bolsa_comun' => (int)$bolsa,
             'cantidad' => 1,
@@ -1097,12 +1146,17 @@ class CrossingService
             $baseQuery->where('floracion.bolsa_comun', 0);
         }
 
-        // Intentar primero coincidencia exacta (origen, carácter, sexo y polen)
+        // Intentar primero coincidencia exacta (origen, carácter incluyendo NULL explícito, sexo y polen)
+        $hasCaracterKey = array_key_exists('id_crcter', $params);
+        $isNullCaracter = $hasCaracterKey && ($idCrcter === null || $idCrcter === '' || $idCrcter === '__NULL__');
+
         $strictQuery = clone $baseQuery;
         if ($idPrOrigin !== null && $idPrOrigin !== '' && is_numeric($idPrOrigin) && $bolsa === 1) {
             $strictQuery->where('floracion.id_pr', '=', (int)$idPrOrigin);
         }
-        if ($idCrcter !== null && $idCrcter !== '' && is_numeric($idCrcter)) {
+        if ($isNullCaracter) {
+            $strictQuery->whereNull('floracion.id_crcter');
+        } elseif ($idCrcter !== null && $idCrcter !== '' && is_numeric($idCrcter)) {
             $strictQuery->where('floracion.id_crcter', '=', (int)$idCrcter);
         }
         if ($sxo !== null && $sxo !== '') {
@@ -1118,14 +1172,24 @@ class CrossingService
             ->pluck('id_flrcion')
             ->toArray();
 
-        // Respaldo dentro de Bolsa Común si no alcanzó la cantidad con filtro estricto
+        // Respaldo controlado dentro de Bolsa Común: mantiene proyecto de origen, sexo y grupo de polen (Hembra <= 20 vs Macho > 20)
         if (count($ids) < $cantidad && $bolsa === 1) {
             $fallbackQuery = clone $baseQuery;
             if (!empty($ids)) {
                 $fallbackQuery->whereNotIn('floracion.id_flrcion', $ids);
             }
+            if ($idPrOrigin !== null && $idPrOrigin !== '' && is_numeric($idPrOrigin)) {
+                $fallbackQuery->where('floracion.id_pr', '=', (int)$idPrOrigin);
+            }
             if ($sxo !== null && $sxo !== '') {
                 $fallbackQuery->where('floracion.sxo', '=', $sxo);
+            }
+            if ($polen !== null && $polen !== '' && is_numeric($polen)) {
+                if ((float)$polen <= 20) {
+                    $fallbackQuery->where('floracion.polen', '<=', 20);
+                } else {
+                    $fallbackQuery->where('floracion.polen', '>', 20);
+                }
             }
             $extra = $fallbackQuery->orderBy('floracion.fcha', 'desc')
                 ->orderBy('floracion.id_flrcion', 'desc')
@@ -1166,10 +1230,10 @@ class CrossingService
 
     public function devolverFlorABolsaComun($variedad, $proyecto)
     {
-        $var = explode("_", (string)$variedad);
+        $parsed = self::parseFlorToken((string) $variedad);
         return $this->devolverFloresABolsaComun([
-            'vrdad' => $var[0] ?? '',
-            'id_crcter' => $var[2] ?? null,
+            'vrdad' => $parsed['vrdad'],
+            'id_crcter' => $parsed['id_crcter'],
             'proyecto' => $proyecto,
             'cantidad' => 1,
         ]);
@@ -1191,13 +1255,20 @@ class CrossingService
             return ['status' => false, 'code' => 404, 'message' => 'Proyecto no encontrado'];
         }
 
+        $fechai = Carbon::yesterday()->format('Y-m-d');
+        $fechaf = Carbon::today()->format('Y-m-d');
+
         $query = DB::connection('sivar')->table('floracion')
             ->where('floracion.estado', '=', '0')
             ->where('floracion.vrdad', '=', $vrdadName)
             ->where('floracion.id_pr', '=', $targetIdPrycto)
-            ->where('floracion.bolsa_comun', 0);
+            ->where('floracion.bolsa_comun', 0)
+            ->whereBetween('floracion.fcha', [$fechai, $fechaf]);
 
-        if ($idCrcter !== null && $idCrcter !== '' && is_numeric($idCrcter)) {
+        $hasCaracterKey = array_key_exists('id_crcter', $params);
+        if ($hasCaracterKey && ($idCrcter === null || $idCrcter === '' || $idCrcter === '__NULL__')) {
+            $query->whereNull('floracion.id_crcter');
+        } elseif ($idCrcter !== null && $idCrcter !== '' && is_numeric($idCrcter)) {
             $query->where('floracion.id_crcter', '=', (int)$idCrcter);
         }
 
@@ -1212,7 +1283,7 @@ class CrossingService
                 ->whereIn('id_flrcion', $ids)
                 ->update([
                     'bolsa_comun' => 1,
-                    'fcha' => Carbon::today()->format('Y-m-d'),
+                    'fcha' => $fechaf,
                 ]);
 
             return [
@@ -1342,9 +1413,9 @@ class CrossingService
         avg(NULLIF(REPLACE(raices_adventicias::text, ',', '.'), '')::numeric) raices_adventicias
     FROM public.\"caracterizacion_banco_germoplasma\"";
 
-        $bg = DB::select($sql . " WHERE true");
+        $bg = DB::connection('sivar')->select($sql . " WHERE true");
 
-        $bg_var = DB::select($sql . " WHERE variedad = ?", [$variedad]);
+        $bg_var = DB::connection('sivar')->select($sql . " WHERE variedad = ?", [$variedad]);
 
         $criterios = "";
 

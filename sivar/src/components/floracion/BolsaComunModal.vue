@@ -207,6 +207,7 @@
       <!-- Footer -->
       <div class="px-6 py-4 border-t border-slate-100 bg-slate-50 flex justify-between items-center gap-3 shrink-0">
         <button
+          v-if="canManageBulkActions"
           @click="handleVaciarBolsa"
           :disabled="isSubmitting"
           type="button"
@@ -214,6 +215,7 @@
         >
           Vaciar Bolsa Común
         </button>
+        <div v-else></div>
         <div class="flex items-center gap-3">
           <button @click="closeModal" type="button" class="px-4 py-2 text-xs font-semibold text-slate-600 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl transition-all shadow-sm">
             Cancelar
@@ -239,6 +241,7 @@ import { useToast } from 'vue-toastification';
 import { Combobox, ComboboxInput, ComboboxButton, ComboboxOptions, ComboboxOption, TransitionRoot } from '@headlessui/vue';
 import CrossingsService from '@/services/crossings.services';
 import floweringService from '@/services/flowering.services';
+import { useUserStore } from '@/stores/user';
 
 const props = defineProps({
   isOpen: Boolean,
@@ -250,9 +253,14 @@ const props = defineProps({
 
 const emit = defineEmits(['close', 'success']);
 const toast = useToast();
+const userStore = useUserStore();
+const canManageBulkActions = computed(() =>
+  ['JEFE', 'ADMIN', 'LIDER'].includes(String(userStore.userInfo?.role || '').toUpperCase())
+);
 
 const isSubmitting = ref(false);
 const isLoadingDisponibles = ref(false);
+const hasFetchedDisponibles = ref(false);
 const fetchedDisponibles = ref<any[]>([]);
 const incluirAnteriores = ref(false);
 
@@ -272,6 +280,7 @@ const loadAllDisponibles = async () => {
     const res = await floweringService.getDisponiblesFlowering();
     if (Array.isArray(res?.data)) {
       fetchedDisponibles.value = res.data;
+      hasFetchedDisponibles.value = true;
       const hasRecent = res.data.some((f: any) => Number(f.bolsa_comun) === 0 && (f.estado === 0 || f.estado === '0') && isRecentFlower(f));
       incluirAnteriores.value = !hasRecent;
     }
@@ -299,7 +308,7 @@ const handleVaciarBolsa = async () => {
     emit('success');
     closeModal();
   } catch (error: any) {
-    toast.error(error?.response?.data?.message || 'Error al vaciar la bolsa común.');
+    toast.error(error?.response?.data?.message || error?.message || 'Error al vaciar la bolsa común.');
   } finally {
     isSubmitting.value = false;
   }
@@ -347,7 +356,7 @@ watch(() => form.value.caracter_id, () => {
 
 // Options logic
 const allActiveBaseFlowers = computed(() => {
-  const source = fetchedDisponibles.value.length > 0 ? fetchedDisponibles.value : props.floresDisponibles;
+  const source = hasFetchedDisponibles.value ? fetchedDisponibles.value : props.floresDisponibles;
   return source.filter(f => Number(f.bolsa_comun) === 0 && (f.estado === 0 || f.estado === '0'));
 });
 

@@ -5,7 +5,7 @@ import CrossingsService from "@/services/crossings.services";
 
 export const useSuggestionCrossingStore = defineStore("sueggestionCrossing", () => {
   // Estado para almacenar el el formato de superintendencia
-  const suggestionCrossingsFilter = ref<SuggestionCrossings[]>([]);
+  const suggestionCrossingsFilter = ref<Partial<SuggestionCrossings>>({});
 
   const getSuggestionCrossingList = async (proyectos: string, proyecto: string, testigo: string, megaAmbiente: string): Promise<void> => {
     try {

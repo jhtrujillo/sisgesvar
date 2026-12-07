@@ -243,7 +243,13 @@ const setQty = (item: any, val: string) => {
 };
 
 const effectiveProject = computed(() => {
-  return props.currentProject || localStorage.getItem("selectedCdCntble") || localStorage.getItem("lastSelectedCdCntble") || "010105";
+  return (
+    props.currentProject ||
+    localStorage.getItem("step1CdCntble") ||
+    localStorage.getItem("lastSelectedCdCntble") ||
+    localStorage.getItem("selectedCdCntble") ||
+    "010105"
+  );
 });
 
 const loadExternalFlowers = async () => {

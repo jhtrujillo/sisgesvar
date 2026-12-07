@@ -726,60 +726,39 @@ const recalculateMatrixViability = () => {
 
 
 
-const confirmEmasculateAction = (targetVar = null) => {
-  if (!emasculateTargetCar.value && typeof confirmGlobalEmasculate === 'function') {
+const confirmEmasculateAction = (targetVar: string | null = null) => {
+  if (!emasculateTargetCar.value) {
     return confirmGlobalEmasculate();
   }
 
   if (emasculateTargetCar.value) {
     let carToActivate = emasculateTargetCar.value;
-    
-    // Si eligieron al Padre (Columna) en lugar de la Madre (Fila), activamos la celda recíproca
-    
-    if (typeof emasculadasLocales !== 'undefined') {
+
+    if (targetVar) {
       emasculadasLocales.value.add(targetVar);
       localStorage.setItem(emasculadasKey.value, JSON.stringify(Array.from(emasculadasLocales.value)));
     }
-    if (typeof emasculatedVarieties !== 'undefined') {
-      emasculatedVarieties.value.add(targetVar);
-      localStorage.setItem(emasculadasKey.value, JSON.stringify(Array.from(emasculatedVarieties.value)));
-    }
+
+    // Si eligieron al Padre (Columna) en lugar de la Madre (Fila), activamos la celda recíproca
     if (targetVar === carToActivate.varB) {
-       let found = false;
-       
-       if (typeof viabilidadesMatriz !== 'undefined') {
-         const rows = viabilidadesMatriz.value || [];
-         for (const row of rows) {
-           if (row && Array.isArray(row)) {
-             for (const cell of row) {
-               if (cell && cell.varA === carToActivate.varB && cell.varB === carToActivate.varA) {
-                 carToActivate = cell;
-                 found = true;
-                 break;
-               }
-             }
-           }
-           if (found) break;
-         }
-       } else if (typeof MatrixCrossingStore !== 'undefined') {
-         const viabilidades = MatrixCrossingStore.matrixCrossingsFilter.viabilidad || [];
-         for (const row of viabilidades) {
-           if (row && Array.isArray(row)) {
-             for (const cell of row) {
-               if (cell && cell.varA === carToActivate.varB && cell.varB === carToActivate.varA) {
-                 carToActivate = cell;
-                 found = true;
-                 break;
-               }
-             }
-           }
-           if (found) break;
-         }
-       }
-       
-       if (found) {
-         toast.success(`Cruce recíproco activado: ${carToActivate.varA} (Hembra) x ${carToActivate.varB} (Macho)`);
-       }
+      let found = false;
+      const viabilidades = MatrixCrossingStore.matrixCrossingsFilter.viabilidad || [];
+      for (const row of viabilidades) {
+        if (row && Array.isArray(row)) {
+          for (const cell of row) {
+            if (cell && cell.varA === carToActivate.varB && cell.varB === carToActivate.varA) {
+              carToActivate = cell;
+              found = true;
+              break;
+            }
+          }
+        }
+        if (found) break;
+      }
+
+      if (found) {
+        toast.success(`Cruce recíproco activado: ${carToActivate.varA} (Hembra) x ${carToActivate.varB} (Macho)`);
+      }
     }
 
     carToActivate.emasculado = true;
@@ -788,39 +767,24 @@ const confirmEmasculateAction = (targetVar = null) => {
       carToActivate.flores_madre = 1;
       carToActivate.flores_padre = 1;
     }
-    
+
     // Save draft
-    if (typeof draftKey !== 'undefined') {
-       const savedState = [];
-       if (typeof viabilidadesMatriz !== 'undefined') {
-         const rows = viabilidadesMatriz.value || [];
-         rows.forEach((row) => {
-           if (row && Array.isArray(row)) {
-             row.forEach((c) => {
-               if (c && c.varA && c.varB) {
-                 savedState.push({ varA: c.varA.trim(), varB: c.varB.trim(), viabilidad: !!c.viabilidad, emasculado: !!c.emasculado });
-               }
-             });
-           }
-         });
-       } else if (typeof MatrixCrossingStore !== 'undefined') {
-         const viabilidades = MatrixCrossingStore.matrixCrossingsFilter.viabilidad || [];
-         viabilidades.forEach((row) => {
-           if (row && Array.isArray(row)) {
-             row.forEach((c) => {
-               if (c && c.varA && c.varB) {
-                 savedState.push({ varA: c.varA.trim(), varB: c.varB.trim(), viabilidad: !!c.viabilidad, emasculado: !!c.emasculado });
-               }
-             });
-           }
-         });
-       }
-       localStorage.setItem(draftKey.value, JSON.stringify(savedState));
-    }
+    const savedState: Array<{ varA: string; varB: string; viabilidad: boolean; emasculado: boolean }> = [];
+    const viabilidades = MatrixCrossingStore.matrixCrossingsFilter.viabilidad || [];
+    viabilidades.forEach((row: any[]) => {
+      if (row && Array.isArray(row)) {
+        row.forEach((c: any) => {
+          if (c && c.varA && c.varB) {
+            savedState.push({ varA: c.varA.trim(), varB: c.varB.trim(), viabilidad: !!c.viabilidad, emasculado: !!c.emasculado });
+          }
+        });
+      }
+    });
+    localStorage.setItem(draftKey.value, JSON.stringify(savedState));
   }
   showEmasculateModal.value = false;
   emasculateTargetCar.value = null;
-  if (typeof recalculateMatrixViability === 'function') recalculateMatrixViability();
+  recalculateMatrixViability();
 };
 
 const cancelEmasculateAction = () => {
@@ -847,10 +811,10 @@ const statsResumen = computed(() => {
   let totalCruces = 0;
   let totalViables = 0;
   let totalInviables = 0;
-  const causasCount = {};
+  const causasCount: Record<string, number> = {};
 
-  viabilidad.forEach(row => {
-    row.forEach(car => {
+  viabilidad.forEach((row: any[]) => {
+    row.forEach((car: any) => {
       if (!car || !car.varA || !car.varB) return;
       totalCruces++;
       if (car.viabilidad) {
@@ -861,7 +825,7 @@ const statsResumen = computed(() => {
         if (causa.startsWith(" | ")) causa = causa.substring(3);
         if (causa.endsWith(" | ")) causa = causa.substring(0, causa.length - 3);
         const causas = causa.split(" | ");
-        causas.forEach(c => {
+        causas.forEach((c: string) => {
           const clean = c.trim();
           if (!clean) return;
           if (!causasCount[clean]) causasCount[clean] = 0;

@@ -777,36 +777,71 @@ class ViveroController extends Controller
         $fechaf = \Carbon\Carbon::today()->format('Y-m-d');
         $fechai = \Carbon\Carbon::yesterday()->format('Y-m-d');
 
-        $caracteres = DB::table('proyecto_caracteres')
-            ->where('proyecto_id', $id)
-            ->orWhereIn('id', function($query) use ($id, $fechai, $fechaf) {
-                $query->select('id_crcter')
-                      ->from('floracion')
-                      ->where('id_pr', $id)
-                      ->where('estado', 0)
-                      ->where('bolsa_comun', 0)
-                      ->whereBetween('fcha', [$fechai, $fechaf]);
-            })
-            ->distinct()
+        // Catálogo canónico caracteres (id_crcter -> nombre normalizado)
+        $catalogoCaracteres = DB::connection('sivar')->table('caracteres')
+            ->select('id_crcter', 'nmbre_crcter')
             ->get();
-            
-        $conteo = DB::table('floracion')
+
+        $catByNormName = [];
+        $catById = [];
+        foreach ($catalogoCaracteres as $cat) {
+            $norm = mb_strtoupper(trim((string) $cat->nmbre_crcter));
+            if ($norm !== '' && !isset($catByNormName[$norm])) {
+                $catByNormName[$norm] = (int) $cat->id_crcter;
+            }
+            $catById[(int) $cat->id_crcter] = trim((string) $cat->nmbre_crcter);
+        }
+
+        // Conteo real de flores activas (ayer–hoy, disponibles, propias del proyecto) agrupado por floracion.id_crcter (FK a caracteres.id_crcter)
+        $conteo = DB::connection('sivar')->table('floracion')
             ->select('id_crcter', DB::raw('count(distinct vrdad) as total_variedades'), DB::raw('count(*) as total_flores'))
             ->where('id_pr', $id)
-            ->where('estado', 0)
+            ->where('estado', '0')
             ->where('bolsa_comun', 0)
             ->whereBetween('fcha', [$fechai, $fechaf])
+            ->whereNotNull('id_crcter')
             ->groupBy('id_crcter')
             ->get()
             ->keyBy('id_crcter');
 
+        $caracteres = DB::connection('sivar')->table('proyecto_caracteres')
+            ->where('proyecto_id', $id)
+            ->orderBy('nombre')
+            ->get();
+
+        $coveredCatIds = [];
         foreach ($caracteres as $car) {
-            $stats = $conteo->get($car->id);
-            $car->total_variedades = $stats ? $stats->total_variedades : 0;
-            $car->total_flores = $stats ? $stats->total_flores : 0;
+            $normNombre = mb_strtoupper(trim((string) $car->nombre));
+            $canonicalId = $catByNormName[$normNombre] ?? null;
+            $car->id_crcter = $canonicalId;
+
+            if ($canonicalId !== null) {
+                $coveredCatIds[$canonicalId] = true;
+                $stats = $conteo->get($canonicalId);
+                $car->total_variedades = $stats ? (int) $stats->total_variedades : 0;
+                $car->total_flores = $stats ? (int) $stats->total_flores : 0;
+            } else {
+                $car->total_variedades = 0;
+                $car->total_flores = 0;
+            }
         }
-            
-        return response()->json($caracteres);
+
+        // Incluir también caracteres activos en floración hoy para este proyecto que aún no estén registrados en proyecto_caracteres
+        foreach ($conteo as $catId => $stats) {
+            $catIdInt = (int) $catId;
+            if (!isset($coveredCatIds[$catIdInt])) {
+                $caracteres->push((object) [
+                    'id' => $catIdInt,
+                    'id_crcter' => $catIdInt,
+                    'proyecto_id' => (int) $id,
+                    'nombre' => $catById[$catIdInt] ?? "Carácter {$catIdInt}",
+                    'total_variedades' => (int) $stats->total_variedades,
+                    'total_flores' => (int) $stats->total_flores,
+                ]);
+            }
+        }
+
+        return response()->json($caracteres->values());
     }
 
     public function storeCaracter(Request $request, $id)

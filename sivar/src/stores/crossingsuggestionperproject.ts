@@ -5,7 +5,7 @@ import CrossingsService from "@/services/crossings.services";
 
 export const useSuggestionCrossingPerProjectStore = defineStore("sueggestionCrossingPerProject", () => {
   // Estado para almacenar el el formato de superintendencia
-  const suggestionCrossingsPerProjectFilter = ref<SuggestionCrossingsPerProject[]>([]);
+  const suggestionCrossingsPerProjectFilter = ref<Partial<SuggestionCrossingsPerProject>>({});
 
   const getSuggestionCrossingPerProjectList = async (
     proyectos: string,

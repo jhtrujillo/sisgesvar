@@ -74,9 +74,17 @@
                   <td class="whitespace-nowrap px-6 py-4 text-sm font-bold text-slate-700">{{ filteredProject.cd_cntble }}</td>
                   <td class="px-6 py-4 text-sm text-slate-600 font-medium break-words">{{ filteredProject.nm_prycto }}</td>
                   <td class="whitespace-nowrap px-6 py-4 text-sm text-right font-semibold text-emerald-600">
-                    <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-100">
-                      {{ filteredProject.numero }} flores
-                    </span>
+                    <div class="inline-flex items-center gap-1.5 justify-end">
+                      <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-100">
+                        {{ filteredProject.numero }} propias
+                      </span>
+                      <span
+                        v-if="Number(filteredProject.bolsa_flores || 0) > 0"
+                        class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200"
+                      >
+                        {{ filteredProject.bolsa_flores }} en Bolsa
+                      </span>
+                    </div>
                   </td>
                 </tr>
               </tbody>
@@ -138,17 +146,17 @@ onMounted(async () => {
   const storedCdCntble = localStorage.getItem("step1CdCntble") || localStorage.getItem("selectedCdCntble");
   if (storedCdCntble) {
     model.cd_cntble = storedCdCntble;
+    const matched = crossingInitialData.value.find((p) => p.cd_cntble === storedCdCntble);
+    if (matched) {
+      localStorage.setItem("selectedIdProject", String(matched.id_prycto));
+    }
   }
   isLoading.value = false;
 });
 
-// Computed para filtrar el proyecto seleccionado
+// Computed para filtrar el proyecto seleccionado (puro, sin efectos secundarios)
 const filteredProject = computed(() => {
-  const project = crossingInitialData.value.find((project) => project.cd_cntble === model.cd_cntble) || null;
-  if (project) {
-    localStorage.setItem("selectedIdProject", project.id_prycto); // Guardar id_prycto en local storage
-  }
-  return project;
+  return crossingInitialData.value.find((project) => project.cd_cntble === model.cd_cntble) || null;
 });
 
 // Observa los cambios en el modelo y actualiza el almacenamiento local
@@ -159,6 +167,14 @@ watch(
     if (newCdCntble) {
       localStorage.setItem("step1CdCntble", newCdCntble);
       localStorage.setItem("lastSelectedCdCntble", newCdCntble);
+      const matched = crossingInitialData.value.find((p) => p.cd_cntble === newCdCntble);
+      if (matched) {
+        localStorage.setItem("selectedIdProject", String(matched.id_prycto));
+      } else {
+        localStorage.removeItem("selectedIdProject");
+      }
+    } else {
+      localStorage.removeItem("selectedIdProject");
     }
   }
 );

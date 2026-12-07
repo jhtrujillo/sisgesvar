@@ -199,8 +199,8 @@
           <div v-if="estrategia === 'individual'" class="mt-4 p-4 bg-amber-50 rounded-xl border border-amber-100">
             <label class="block uppercase tracking-wider text-amber-800 text-[10px] font-bold mb-3">Seleccione los caracteres objetivo</label>
             <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-              <label v-for="car in caracteresProyecto" :key="car.id" class="flex items-center gap-2 cursor-pointer p-2 rounded hover:bg-amber-100/50 transition">
-                <input type="checkbox" v-model="caracteresSeleccionados" :value="car.id" class="w-4 h-4 text-amber-600 focus:ring-amber-500 rounded border-amber-300" />
+              <label v-for="car in caracteresProyecto" :key="`${car.id_crcter ?? 'pc'}_${car.id}`" class="flex items-center gap-2 cursor-pointer p-2 rounded hover:bg-amber-100/50 transition">
+                <input type="checkbox" v-model="caracteresSeleccionados" :value="car.id_crcter ?? car.id" class="w-4 h-4 text-amber-600 focus:ring-amber-500 rounded border-amber-300" />
                 <div class="flex flex-col">
                   <span class="text-sm font-medium text-amber-900 leading-tight">{{ car.nombre }}</span>
                   <span class="text-[10px] text-amber-700 font-semibold mt-0.5" v-if="car.total_flores > 0">
@@ -512,10 +512,8 @@ const caracteresProyecto = ref<any[]>([]);
 
 const fetchCaracteresProyecto = async (proyectoId: string) => {
   try {
-    console.log("Fetching caracteres from:", `${urls.API_PROYECTOS}/${proyectoId}/caracteres`);
     const res = await api.get(`${urls.API_PROYECTOS}/${proyectoId}/caracteres`, {}, true);
-    console.log("Caracteres response:", res.data);
-    caracteresProyecto.value = res.data;
+    caracteresProyecto.value = Array.isArray(res.data) ? res.data : [];
   } catch (error) {
     console.error("Error al obtener los caracteres del proyecto:", error);
     caracteresProyecto.value = [];

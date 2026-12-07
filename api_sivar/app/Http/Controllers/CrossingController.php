@@ -156,6 +156,14 @@ class CrossingController extends Controller
 
     public function vaciarBolsaComun(Request $request)
     {
+        $user = auth('api')->user();
+        if (!$user || !in_array($user->role, ['JEFE', 'ADMIN', 'LIDER'], true)) {
+            return response()->json([
+                'status' => false,
+                'message' => 'No tienes permisos para vaciar la Bolsa Común.'
+            ], 403);
+        }
+
         $updated = \Illuminate\Support\Facades\DB::connection('sivar')
             ->table('floracion')
             ->where('bolsa_comun', 1)
@@ -252,15 +260,15 @@ class CrossingController extends Controller
                     $cantMadre = isset($cData['flores_madre']) ? max(1, (int)$cData['flores_madre']) : 1;
                     $cantPadre = isset($cData['flores_padre']) ? max(1, (int)$cData['flores_padre']) : 1;
 
-                    $florMadre = explode("_", $madreVal);
-                    $varMadre = $florMadre[0] ?? '';
-                    $projMadreRaw = isset($florMadre[1]) ? str_replace("9999", "", $florMadre[1]) : null;
-                    $caracterMadre = isset($florMadre[2]) && $florMadre[2] !== '' ? $florMadre[2] : null;
-                    $idPrMadre = (isset($projMadreRaw) && is_numeric($projMadreRaw) && trim((string)$projMadreRaw) !== '') ? (int)$projMadreRaw : null;
+                    $parsedMadre = CrossingService::parseFlorToken((string) $madreVal);
+                    $varMadre = $parsedMadre['vrdad'];
+                    $projMadreRaw = $parsedMadre['id_pr'];
+                    $caracterMadre = $parsedMadre['id_crcter'];
+                    $idPrMadre = $this->resolveProjectId($projMadreRaw) ?? ((isset($projMadreRaw) && is_numeric($projMadreRaw) && trim((string)$projMadreRaw) !== '') ? (int)$projMadreRaw : null);
 
                     $padre = explode(",", $padresVal);
                     $firstPadreItem = trim($padre[0] ?? '');
-                    $firstPadreVar = $firstPadreItem !== '' ? (explode("_", $firstPadreItem)[0] ?? '') : '';
+                    $firstPadreVar = $firstPadreItem !== '' ? CrossingService::parseFlorToken($firstPadreItem)['vrdad'] : '';
                     $isSelfing = ($autoVal == 1) || ($varMadre !== '' && $varMadre === $firstPadreVar);
 
                     // Regla biológica: la autofecundación de machos no consume panojas del inventario ni se duplica
@@ -293,15 +301,15 @@ class CrossingController extends Controller
                     for ($i = 1; $i <= count($padre); $i++) {
                         $pItem = trim($padre[$i - 1]);
                         if ($pItem !== "") {
-                            $flor_padre = explode("_", $pItem);
-                            $varPadre = $flor_padre[0] ?? '';
-                            $projPadreRaw = isset($flor_padre[1]) ? str_replace("9999", "", $flor_padre[1]) : null;
-                            $carPadre = isset($flor_padre[2]) && $flor_padre[2] !== '' ? $flor_padre[2] : null;
+                            $parsedPadre = CrossingService::parseFlorToken($pItem);
+                            $varPadre = $parsedPadre['vrdad'];
+                            $projPadreRaw = $parsedPadre['id_pr'];
+                            $carPadre = $parsedPadre['id_crcter'];
                             if ($carPadre !== null) {
                                 $caracter_padre = $caracter_padre . "," . $carPadre;
                             }
 
-                            $idPrPadre = (isset($projPadreRaw) && is_numeric($projPadreRaw) && trim((string)$projPadreRaw) !== '') ? (int)$projPadreRaw : null;
+                            $idPrPadre = $this->resolveProjectId($projPadreRaw) ?? ((isset($projPadreRaw) && is_numeric($projPadreRaw) && trim((string)$projPadreRaw) !== '') ? (int)$projPadreRaw : null);
 
                             if ($isSelfing) {
                                 $idFlrPadre = null;
@@ -355,15 +363,15 @@ class CrossingController extends Controller
         $proyectos = $proyectos ?? $request->input('proyectos');
         $autofecundado = $autofecundado ?? $request->input('autofecundado');
 
-        $florMadre = explode("_", (string)$madre);
-        $varMadre = $florMadre[0] ?? '';
-        $projMadreRaw = isset($florMadre[1]) ? str_replace("9999", "", $florMadre[1]) : null;
-        $caracterMadre = isset($florMadre[2]) && $florMadre[2] !== '' ? $florMadre[2] : null;
-        $idPrMadre = (isset($projMadreRaw) && is_numeric($projMadreRaw) && trim((string)$projMadreRaw) !== '') ? (int)$projMadreRaw : null;
+        $parsedMadre = CrossingService::parseFlorToken((string) $madre);
+        $varMadre = $parsedMadre['vrdad'];
+        $projMadreRaw = $parsedMadre['id_pr'];
+        $caracterMadre = $parsedMadre['id_crcter'];
+        $idPrMadre = $this->resolveProjectId($projMadreRaw) ?? ((isset($projMadreRaw) && is_numeric($projMadreRaw) && trim((string)$projMadreRaw) !== '') ? (int)$projMadreRaw : null);
 
         $padre = explode(",", (string)$padres);
         $firstPadreSingle = trim($padre[0] ?? '');
-        $firstPadreSingleVar = $firstPadreSingle !== '' ? (explode("_", $firstPadreSingle)[0] ?? '') : '';
+        $firstPadreSingleVar = $firstPadreSingle !== '' ? CrossingService::parseFlorToken($firstPadreSingle)['vrdad'] : '';
         $isSelfingSingle = ($autofecundado == 1) || ($varMadre !== '' && $varMadre === $firstPadreSingleVar);
 
         if ($isSelfingSingle && stripos((string)$observaciones, '[AUTOFECUNDACIÓN]') === false) {
@@ -393,15 +401,15 @@ class CrossingController extends Controller
         for ($i = 1; $i <= count($padre); $i++) {
             $pItem = trim($padre[$i - 1]);
             if ($pItem !== "") {
-                $flor_padre = explode("_", $pItem);
-                $varPadre = $flor_padre[0] ?? '';
-                $projPadreRaw = isset($flor_padre[1]) ? str_replace("9999", "", $flor_padre[1]) : null;
-                $carPadre = isset($flor_padre[2]) && $flor_padre[2] !== '' ? $flor_padre[2] : null;
+                $parsedPadre = CrossingService::parseFlorToken($pItem);
+                $varPadre = $parsedPadre['vrdad'];
+                $projPadreRaw = $parsedPadre['id_pr'];
+                $carPadre = $parsedPadre['id_crcter'];
                 if ($carPadre !== null) {
                     $caracter_padre = $caracter_padre . "," . $carPadre;
                 }
 
-                $idPrPadre = (isset($projPadreRaw) && is_numeric($projPadreRaw) && trim((string)$projPadreRaw) !== '') ? (int)$projPadreRaw : null;
+                $idPrPadre = $this->resolveProjectId($projPadreRaw) ?? ((isset($projPadreRaw) && is_numeric($projPadreRaw) && trim((string)$projPadreRaw) !== '') ? (int)$projPadreRaw : null);
 
                 $caracteristica = "vrdad_pdre" . $i;
                 $origen = "id_pr_pdre" . $i;
@@ -470,12 +478,14 @@ class CrossingController extends Controller
 
         $idPrycto = $this->resolveProjectId($proyecto);
 
+        $fechai = Carbon::yesterday()->format('Y-m-d');
+        $fechaf = Carbon::today()->format('Y-m-d');
+
         $query = DB::connection('sivar')
             ->table('floracion')
             ->where('vrdad', $vrdad)
-            ->where(function ($q) {
-                $q->where('estado', '0');
-            })
+            ->where('estado', '0')
+            ->whereBetween('fcha', [$fechai, $fechaf])
             ->orderBy('bolsa_comun', 'asc')
             ->orderBy('fcha', 'desc')
             ->orderBy('id_flrcion', 'desc');
@@ -527,7 +537,7 @@ class CrossingController extends Controller
             DB::connection('sivar')
                 ->table('floracion')
                 ->whereIn('id_flrcion', $selectedIds)
-                ->update(['estado' => 1]);
+                ->update(['estado' => '1']);
 
             foreach ($selectedIds as $id) {
                 $usedIdsInBatch[] = $id;
@@ -750,31 +760,37 @@ class CrossingController extends Controller
         foreach ($cruzamientos as $key => $cruzamiento) {
             if ($cruzamiento != "") {
                 $c = explode("+++", $cruzamiento);
-                $madre = explode("_", $c[0]);
-                $variedadMadre = $madre[0];
-                $proyectoMadre = str_replace("9999", "", $madre[1]);
-                $variedadMadreProyecto = DB::connection('sivar')->table('remote_pg_sipro')
-                    ->where('id_prycto', "=", $proyectoMadre)->select('nm_prycto')->first();
-                $variedadMadreCaracter = isset($madre[2]) ? DB::connection('sivar')->table('proyecto_caracteres')
-                    ->where('id', "=", $madre[2])->select('nombre')->first() : null;
+                $parsedMadre = CrossingService::parseFlorToken($c[0] ?? '');
+                $variedadMadre = $parsedMadre['vrdad'];
+                $proyectoMadre = $this->resolveProjectId($parsedMadre['id_pr']);
+                $variedadMadreProyecto = $proyectoMadre ? DB::connection('sivar')->table('remote_pg_sipro')
+                    ->where('id_prycto', "=", $proyectoMadre)->select('nm_prycto')->first() : null;
+                $carMadreToken = $parsedMadre['id_crcter'];
+                $variedadMadreCaracter = ($carMadreToken !== null && ctype_digit((string)$carMadreToken))
+                    ? (DB::connection('sivar')->table('caracteres')->where('id_crcter', (int)$carMadreToken)->value('nmbre_crcter')
+                        ?? DB::connection('sivar')->table('proyecto_caracteres')->where('id', (int)$carMadreToken)->value('nombre'))
+                    : null;
 
                 $nomProyMadre = $variedadMadreProyecto->nm_prycto ?? 'N/A';
-                $nomCarMadre = $variedadMadreCaracter->nombre ?? 'N/A';
+                $nomCarMadre = $variedadMadreCaracter ?? 'N/A';
                 $nuevoCruzamiento = $variedadMadre . "_" . $nomProyMadre . "_" . $nomCarMadre . "+++";
 
                 $padres = explode(",", $c[1] ?? '');
                 foreach ($padres as $k => $p) {
                     if ($p != "") {
-                        $padre = explode("_", $p);
-                        $variedadPadre = $padre[0] ?? '';
-                        $proyectoPadre = isset($padre[1]) ? str_replace("9999", "", $padre[1]) : null;
+                        $parsedPadre = CrossingService::parseFlorToken($p);
+                        $variedadPadre = $parsedPadre['vrdad'];
+                        $proyectoPadre = $this->resolveProjectId($parsedPadre['id_pr']);
                         $variedadPadreProyecto = $proyectoPadre ? DB::connection('sivar')->table('remote_pg_sipro')
                             ->where('id_prycto', "=", $proyectoPadre)->select('nm_prycto')->first() : null;
-                        $variedadPadreCaracter = isset($padre[2]) ? DB::connection('sivar')->table('proyecto_caracteres')
-                            ->where('id', "=", $padre[2])->select('nombre')->first() : null;
+                        $carPadreToken = $parsedPadre['id_crcter'];
+                        $variedadPadreCaracter = ($carPadreToken !== null && ctype_digit((string)$carPadreToken))
+                            ? (DB::connection('sivar')->table('caracteres')->where('id_crcter', (int)$carPadreToken)->value('nmbre_crcter')
+                                ?? DB::connection('sivar')->table('proyecto_caracteres')->where('id', (int)$carPadreToken)->value('nombre'))
+                            : null;
 
                         $nomProyPadre = $variedadPadreProyecto->nm_prycto ?? 'N/A';
-                        $nomCarPadre = $variedadPadreCaracter->nombre ?? 'N/A';
+                        $nomCarPadre = $variedadPadreCaracter ?? 'N/A';
                         $nuevoCruzamiento .= "" . $variedadPadre . "_" . $nomProyPadre . "_" . $nomCarPadre . ",";
                     }
                 }
@@ -1055,6 +1071,7 @@ class CrossingController extends Controller
     public function enviarFloresLibresABolsaComun(Request $request)
     {
         $proyecto = $request->input('proyecto');
+        $caracter = $request->input('caracter');
 
         if (empty($proyecto)) {
             return response()->json(['error' => 'Proyecto es requerido'], 400);
@@ -1069,16 +1086,28 @@ class CrossingController extends Controller
         $fechai = Carbon::yesterday()->format('Y-m-d');
         $fechaf = Carbon::today()->format('Y-m-d');
 
-        $updatedCount = DB::connection('sivar')
+        $query = DB::connection('sivar')
             ->table('floracion')
             ->where('estado', '0')
             ->where('bolsa_comun', 0)
             ->where('id_pr', $idPrycto)
-            ->whereBetween('fcha', [$fechai, $fechaf])
-            ->update([
-                'bolsa_comun' => 1,
-                'fcha' => $fechaf,
-            ]);
+            ->whereBetween('fcha', [$fechai, $fechaf]);
+
+        // Si el usuario trabajó filtrado por caracteres específicos, enviar solo sobrantes de esos caracteres
+        if ($caracter !== null && trim((string)$caracter) !== '' && strtolower(trim((string)$caracter)) !== 'null') {
+            $carIds = array_values(array_unique(array_map('intval', array_filter(
+                array_map('trim', explode(',', (string)$caracter)),
+                fn($v) => ctype_digit($v)
+            ))));
+            if (!empty($carIds)) {
+                $query->whereIn('id_crcter', $carIds);
+            }
+        }
+
+        $updatedCount = $query->update([
+            'bolsa_comun' => 1,
+            'fcha' => $fechaf,
+        ]);
 
         return response()->json([
             'success' => true,
@@ -1098,7 +1127,7 @@ class CrossingController extends Controller
         $soloRecientes = filter_var($request->input('solo_recientes', false), FILTER_VALIDATE_BOOLEAN);
         $cantidad = (int)$request->input('cantidad');
 
-        if (!in_array($tipoFiltro, ['variedad', 'caracter', 'proyecto_caracter', 'completo']) || empty($valorFiltro) || $cantidad <= 0) {
+        if (!in_array($tipoFiltro, ['variedad', 'caracter', 'proyecto_caracter', 'completo']) || $valorFiltro === null || $valorFiltro === '' || $cantidad <= 0) {
             return response()->json(['error' => 'Parámetros inválidos.'], 400);
         }
 
@@ -1114,18 +1143,39 @@ class CrossingController extends Controller
         if ($tipoFiltro === 'variedad') {
             $query->where('vrdad', $valorFiltro);
         } else if ($tipoFiltro === 'caracter') {
-            $query->where('id_crcter', $valorFiltro);
+            if ($valorFiltro === '__NULL__') {
+                $query->whereNull('id_crcter');
+            } elseif (ctype_digit((string)$valorFiltro)) {
+                $query->where('id_crcter', (int)$valorFiltro);
+            } else {
+                return response()->json(['error' => 'Carácter inválido.'], 400);
+            }
         } else if ($tipoFiltro === 'proyecto_caracter') {
-            $resolvedPr = $this->resolveProjectId($proyectoId) ?? $proyectoId;
-            $query->where('id_crcter', $valorFiltro)->where('id_pr', $resolvedPr);
+            $resolvedPr = $this->resolveProjectId($proyectoId);
+            if (!$resolvedPr) {
+                return response()->json(['error' => 'Proyecto inválido.'], 400);
+            }
+            $query->where('id_pr', $resolvedPr);
+            if ($valorFiltro === '__NULL__') {
+                $query->whereNull('id_crcter');
+            } elseif (ctype_digit((string)$valorFiltro)) {
+                $query->where('id_crcter', (int)$valorFiltro);
+            } else {
+                return response()->json(['error' => 'Carácter inválido.'], 400);
+            }
         } else if ($tipoFiltro === 'completo') {
-            $resolvedPr = $this->resolveProjectId($proyectoId) ?? $proyectoId;
+            $resolvedPr = $this->resolveProjectId($proyectoId);
+            if (!$resolvedPr) {
+                return response()->json(['error' => 'Proyecto inválido.'], 400);
+            }
             $query->where('id_pr', $resolvedPr)
                   ->where('vrdad', $valorFiltro);
             if ($caracterId === '__NULL__') {
                 $query->whereNull('id_crcter');
+            } elseif ($caracterId !== null && $caracterId !== '' && ctype_digit((string)$caracterId)) {
+                $query->where('id_crcter', (int)$caracterId);
             } elseif ($caracterId !== null && $caracterId !== '') {
-                $query->where('id_crcter', $caracterId);
+                return response()->json(['error' => 'Carácter inválido.'], 400);
             }
         }
 

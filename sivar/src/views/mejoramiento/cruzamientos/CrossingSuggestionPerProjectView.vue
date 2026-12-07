@@ -540,7 +540,7 @@
                         <!-- Celda Madre Fija a la izquierda -->
                         <td
                           :class="[
-                            +viabilidadRow[0]?.polen <= 20
+                            Number(viabilidadRow[0]?.polen ?? 0) <= 20
                               ? 'bg-rose-50/60 hover:bg-rose-100/50 border-r border-rose-100 text-rose-800'
                               : 'bg-sky-50/60 hover:bg-sky-100/50 border-r border-sky-100 text-sky-850'
                           ]"
@@ -1260,7 +1260,7 @@
     <ExternalFlowersModal
       v-model:isOpen="isExternalFlowersModalOpen"
       :currentProject="selectedIdProject || step1CdCntble || selectedCdCntble"
-      @flowerAssigned="loadSuggestionCrossings"
+      @flowerAssigned="handleExternalFlowerAssigned"
     />
 
     <!-- Modal de Comparación Lado a Lado -->
@@ -1337,97 +1337,72 @@ const showEmasculateModal = ref(false);
 const emasculateTargetVar = ref("");
 const emasculateTargetCar = ref<any>(null);
 
-const confirmEmasculateAction = (targetVar = null) => {
-  if (!emasculateTargetCar.value && typeof confirmGlobalEmasculate === 'function') {
-    return confirmGlobalEmasculate();
-  }
-
+const confirmEmasculateAction = (targetVar: string | null = null) => {
   if (emasculateTargetCar.value) {
     let carToActivate = emasculateTargetCar.value;
-    
+
+    if (targetVar) {
+      let currentEmasc: string[] = [];
+      try {
+        const raw = localStorage.getItem(emasculadasKey.value);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) currentEmasc = parsed;
+        }
+      } catch (_) {}
+      if (!currentEmasc.includes(targetVar)) {
+        currentEmasc.push(targetVar);
+        localStorage.setItem(emasculadasKey.value, JSON.stringify(currentEmasc));
+      }
+    }
+
     // Si eligieron al Padre (Columna) en lugar de la Madre (Fila), activamos la celda recíproca
-    
-    if (typeof emasculadasLocales !== 'undefined') {
-      emasculadasLocales.value.add(targetVar);
-      localStorage.setItem(emasculadasKey.value, JSON.stringify(Array.from(emasculadasLocales.value)));
-    }
-    if (typeof emasculatedVarieties !== 'undefined') {
-      emasculatedVarieties.value.add(targetVar);
-      localStorage.setItem(emasculadasKey.value, JSON.stringify(Array.from(emasculatedVarieties.value)));
-    }
     if (targetVar === carToActivate.varB) {
-       let found = false;
-       
-       if (typeof viabilidadesMatriz !== 'undefined') {
-         const rows = viabilidadesMatriz.value || [];
-         for (const row of rows) {
-           if (row && Array.isArray(row)) {
-             for (const cell of row) {
-               if (cell && cell.varA === carToActivate.varB && cell.varB === carToActivate.varA) {
-                 carToActivate = cell;
-                 found = true;
-                 break;
-               }
-             }
-           }
-           if (found) break;
-         }
-       } else if (typeof MatrixCrossingStore !== 'undefined') {
-         const viabilidades = MatrixCrossingStore.matrixCrossingsFilter.viabilidad || [];
-         for (const row of viabilidades) {
-           if (row && Array.isArray(row)) {
-             for (const cell of row) {
-               if (cell && cell.varA === carToActivate.varB && cell.varB === carToActivate.varA) {
-                 carToActivate = cell;
-                 found = true;
-                 break;
-               }
-             }
-           }
-           if (found) break;
-         }
-       }
-       
-       if (found) {
-         toast.success(`Cruce recíproco activado: ${carToActivate.varA} (Hembra) x ${carToActivate.varB} (Macho)`);
-       }
+      let found = false;
+      const rows = viabilidadesMatriz.value || [];
+      for (const row of rows) {
+        if (row && Array.isArray(row)) {
+          for (const cell of row) {
+            if (cell && cell.varA === carToActivate.varB && cell.varB === carToActivate.varA) {
+              carToActivate = cell;
+              found = true;
+              break;
+            }
+          }
+        }
+        if (found) break;
+      }
+
+      if (found) {
+        toast.success(`Cruce recíproco activado: ${carToActivate.varA} (Hembra) x ${carToActivate.varB} (Macho)`);
+      }
     }
 
     carToActivate.emasculado = true;
     carToActivate.viabilidad = true;
-    if (carToActivate.flores_madre !== undefined) {
-      carToActivate.flores_madre = 1;
-      carToActivate.flores_padre = 1;
-    }
-    
-    // Save draft
-    if (typeof draftKey !== 'undefined') {
-       const savedState = [];
-       if (typeof viabilidadesMatriz !== 'undefined') {
-         const rows = viabilidadesMatriz.value || [];
-         rows.forEach((row) => {
-           if (row && Array.isArray(row)) {
-             row.forEach((c) => {
-               if (c && c.varA && c.varB) {
-                 savedState.push({ varA: c.varA.trim(), varB: c.varB.trim(), viabilidad: !!c.viabilidad, emasculado: !!c.emasculado });
-               }
-             });
-           }
-         });
-       } else if (typeof MatrixCrossingStore !== 'undefined') {
-         const viabilidades = MatrixCrossingStore.matrixCrossingsFilter.viabilidad || [];
-         viabilidades.forEach((row) => {
-           if (row && Array.isArray(row)) {
-             row.forEach((c) => {
-               if (c && c.varA && c.varB) {
-                 savedState.push({ varA: c.varA.trim(), varB: c.varB.trim(), viabilidad: !!c.viabilidad, emasculado: !!c.emasculado });
-               }
-             });
-           }
-         });
-       }
-       localStorage.setItem(draftKey.value, JSON.stringify(savedState));
-    }
+    carToActivate.flores_madre = Math.max(1, Number(carToActivate.flores_madre || 1));
+    carToActivate.flores_padre = Math.max(1, Number(carToActivate.flores_padre || 1));
+
+    // Guardar borrador de Paso 4 con las cantidades y bandera de emasculación
+    const savedState: Array<{ varA: string; varB: string; viabilidad: boolean; flores_madre: number; flores_padre: number; emasculado: boolean }> = [];
+    const rows = viabilidadesMatriz.value || [];
+    rows.forEach((row: any[]) => {
+      if (row && Array.isArray(row)) {
+        row.forEach((c: any) => {
+          if (c && c.viabilidad && c.varA && c.varB) {
+            savedState.push({
+              varA: c.varA.trim(),
+              varB: c.varB.trim(),
+              viabilidad: true,
+              flores_madre: Number(c.flores_madre || 1),
+              flores_padre: Number(c.flores_padre || 1),
+              emasculado: !!c.emasculado
+            });
+          }
+        });
+      }
+    });
+    localStorage.setItem(draftKey.value, JSON.stringify(savedState));
   }
   showEmasculateModal.value = false;
   emasculateTargetCar.value = null;
@@ -1467,12 +1442,29 @@ const resumenCrucesGuardados = ref<any[]>([]);
 
 // Modal Elegante de Finalización & Bolsa Común
 const isExternalFlowersModalOpen = ref(false);
+const recentlyImportedVars = ref<Set<string>>(new Set());
 const showFinalizeModal = ref(false);
 const totalFloresUsadas = ref(0);
 const totalFloresLibres = ref(0);
 const floresEnviadasABolsa = ref(false);
 const floresEnviadasCount = ref(0);
 const isSendingBolsa = ref(false);
+
+async function handleExternalFlowerAssigned(assignedItem?: any) {
+  const importedVar = assignedItem?.vrdad ? String(assignedItem.vrdad).trim() : "";
+  if (importedVar) {
+    const next = new Set(recentlyImportedVars.value);
+    next.add(importedVar);
+    recentlyImportedVars.value = next;
+  }
+  await loadSuggestionCrossings();
+  if (importedVar) {
+    const matchedFemaleRow = assistantFemales.value.find((r: any) => r?.[0]?.varA === importedVar);
+    if (matchedFemaleRow) {
+      selectedFemaleRow.value = matchedFemaleRow;
+    }
+  }
+}
 
 function cerrarModalFinalizado() {
   showFinalizeModal.value = false;
@@ -1484,7 +1476,8 @@ async function confirmarEnviarBolsaComun() {
   isSendingBolsa.value = true;
   try {
     const projCode = selectedIdProject.value || step1CdCntble.value || selectedCdCntble.value || localStorage.getItem("lastSelectedCdCntble") || localStorage.getItem("selectedCdCntble") || "010105";
-    const res = await CrossingsService.enviarFloresLibresABolsaComun(projCode);
+    const caracterFiltro = localStorage.getItem("filtroCaracterIndividual");
+    const res = await CrossingsService.enviarFloresLibresABolsaComun(projCode, caracterFiltro);
     const updated = Number(res?.data?.updated_count ?? 0);
     if (updated > 0) {
       floresEnviadasCount.value = updated;
@@ -1665,10 +1658,10 @@ onUnmounted(() => {
 watch([selectedIdProject, selectedMegaAmbiente, selectedCdCntble, selectedVariety], loadSuggestionCrossings);
 
 async function loadSuggestionCrossings() {
-  const activeProj = selectedCdCntble.value || localStorage.getItem("lastSelectedCdCntble") || localStorage.getItem("selectedCdCntble") || "010105";
+  const activeProj = step1CdCntble.value || selectedCdCntble.value || localStorage.getItem("lastSelectedCdCntble") || localStorage.getItem("selectedCdCntble") || "010105";
   const activeAmb = selectedMegaAmbiente.value || localStorage.getItem("selectedMegaAmbiente") || "Semiseco";
   const activeVariety = selectedVariety.value || localStorage.getItem("selectedVariety") || "";
-  const activeIdProj = selectedIdProject.value || localStorage.getItem("selectedIdProject") || "140";
+  const activeIdProj = selectedIdProject.value || localStorage.getItem("selectedIdProject") || activeProj;
 
   if ((selectedMegaAmbiente.value || selectedCdCntble.value || activeProj) && activeVariety) {
     isLoading.value = true;
@@ -1927,12 +1920,18 @@ const floresSeleccionadas = computed(() => {
   }));
 });
 
-// Mapa O(1) de columnas viables precalculado en una sola pasada
+// Mapa O(1) de columnas viables precalculado en una sola pasada (incluye variedades recién importadas de Bolsa Común)
 const viableColumnsFlags = computed<boolean[]>(() => {
   const rows = viabilidadesMatriz.value || [];
   if (rows.length === 0) return [];
   const colCount = rows[0]?.length || 0;
   const flags = new Array<boolean>(colCount).fill(false);
+  for (let c = 0; c < colCount; c++) {
+    const colVar = rows[0]?.[c]?.varB;
+    if (colVar && recentlyImportedVars.value.has(colVar)) {
+      flags[c] = true;
+    }
+  }
   for (let r = 0; r < rows.length; r++) {
     const row = rows[r];
     if (!row) continue;
@@ -1950,8 +1949,10 @@ const isColumnViable = (indexCol: number) => {
   return !!viableColumnsFlags.value[indexCol];
 };
 
-// Helper para verificar si una fila (Madre) tiene al menos un cruce viable
+// Helper para verificar si una fila (Madre) tiene al menos un cruce viable (o fue recién importada desde Bolsa Común)
 const isRowViable = (viabilidadRow: any[]) => {
+  const rowVar = viabilidadRow?.[0]?.varA;
+  if (rowVar && recentlyImportedVars.value.has(rowVar)) return true;
   return viabilidadRow.some((car: any) => car?.viabilidad);
 };
 
@@ -2007,8 +2008,8 @@ function closeFlowerAdjustmentModal() {
   flowerModalData.value = null;
 }
 
-function getIcon(polen: string | number) {
-  return +polen <= 20 ? "fa fa-venus text-rose-500 font-bold" : "fa fa-mars text-sky-500 font-bold";
+function getIcon(polen: string | number | null | undefined) {
+  return Number(polen ?? 0) <= 20 ? "fa fa-venus text-rose-500 font-bold" : "fa fa-mars text-sky-500 font-bold";
 }
 
 
@@ -2307,34 +2308,34 @@ async function exportarDesempenoIndividual() {
     const floresEIII = filterData.flores_eiii || [];
     const testigoLimpio = filterData.testigo_limpio || {};
 
-    const findVarietyData = (varName) => {
+    const findVarietyData = (varName: string) => {
       if (!varName) return undefined;
       const cleanVar = varName.trim().toUpperCase();
-      let data = floresBG.find((f) => f.vrdad && f.vrdad.trim().toUpperCase() === cleanVar);
-      if (!data) data = floresPR.find((f) => f.vrdad && f.vrdad.trim().toUpperCase() === cleanVar);
-      if (!data) data = floresEIII.find((f) => f.vrdad && f.vrdad.trim().toUpperCase() === cleanVar);
+      let data = floresBG.find((f: any) => f.vrdad && f.vrdad.trim().toUpperCase() === cleanVar);
+      if (!data) data = floresPR.find((f: any) => f.vrdad && f.vrdad.trim().toUpperCase() === cleanVar);
+      if (!data) data = floresEIII.find((f: any) => f.vrdad && f.vrdad.trim().toUpperCase() === cleanVar);
       return data;
     };
 
-    const findCharacteristicValue = (varName, caracteristica) => {
+    const findCharacteristicValue = (varName: string, caracteristica: string) => {
       if (!varName) return undefined;
       const cleanVar = varName.trim().toUpperCase();
       const field = caracteristica.toLowerCase();
 
       // 1. Banco de Germoplasma (flores_bg)
-      let record = floresBG.find((f) => f.vrdad && f.vrdad.trim().toUpperCase() === cleanVar);
+      let record = floresBG.find((f: any) => f.vrdad && f.vrdad.trim().toUpperCase() === cleanVar);
       if (record && record[field] !== undefined && record[field] !== null && record[field] !== "") {
         return record[field];
       }
 
       // 2. Etapas Regionales (flores_pr)
-      record = floresPR.find((f) => f.vrdad && f.vrdad.trim().toUpperCase() === cleanVar);
+      record = floresPR.find((f: any) => f.vrdad && f.vrdad.trim().toUpperCase() === cleanVar);
       if (record && record[field] !== undefined && record[field] !== null && record[field] !== "") {
         return record[field];
       }
 
       // 3. Etapa III (flores_eiii)
-      record = floresEIII.find((f) => f.vrdad && f.vrdad.trim().toUpperCase() === cleanVar);
+      record = floresEIII.find((f: any) => f.vrdad && f.vrdad.trim().toUpperCase() === cleanVar);
       if (record && record[field] !== undefined && record[field] !== null && record[field] !== "") {
         return record[field];
       }
@@ -2357,15 +2358,15 @@ async function exportarDesempenoIndividual() {
 
     const headersVM = ["Variedad Evaluada", "Rol (Madre/Padre)", "Característica", "Nivel Obtenido", "Porcentaje (%)", "Aporte al VM (Nivel × % / 100)"];
 
-    const rows = [];
-    const rowsVM = [];
-    const rowsNotas = [];
+    const rows: any[] = [];
+    const rowsVM: any[] = [];
+    const rowsNotas: any[] = [];
     const procesadas = new Set();
 
     if (viabilidad.length > 0) {
-      viabilidad.forEach((row) => {
+      viabilidad.forEach((row: any[]) => {
         if (row && row.length > 0) {
-          row.forEach((cell) => {
+          row.forEach((cell: any) => {
             if (cell) {
               let causa = getCausaInviabilidad(cell);
               if (causa === "-" && !cell.viabilidad) {
@@ -2623,6 +2624,10 @@ async function exportarDesempenoIndividual() {
 // Generar y descargar la matriz como PNG
 const matrizTable = ref<HTMLElement | null>(null);
 const isDownloadingImage = ref(false);
+
+function imprimirHojaCampo() {
+  window.print();
+}
 
 async function descargarPNG() {
   if (!matrizTable.value) return;
@@ -2925,6 +2930,7 @@ async function finalizarProceso() {
         id_ponderados: idPonderado,
         proyectos: `${car.proyecto}`,
         autofecundado: autofecundado,
+        emasculado: !!car.emasculado,
         // Regla biológica: autofecundación no descuenta panojas del inventario
         flores_madre: autofecundado === 1 ? 0 : (car.flores_madre ?? 1),
         flores_padre: autofecundado === 1 ? 0 : (car.flores_padre ?? 1),

@@ -50,6 +50,7 @@
               Bolsa Común
             </button>
             <button
+              v-if="canManageBulkActions"
               @click="handleVaciarTodasLasFlores"
               :disabled="isEmptyingAll"
               class="flex items-center gap-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 px-4 py-2 rounded-lg text-xs font-bold transition-colors shadow-sm cursor-pointer disabled:opacity-50"
@@ -217,6 +218,20 @@
 
         <div class="flex items-center space-x-2 w-full sm:w-auto justify-end">
           <button
+            @click="isBolsaComunModalOpen = true"
+            class="px-3.5 py-2 text-xs font-bold text-emerald-800 bg-emerald-100 hover:bg-emerald-200 border border-emerald-300 rounded-xl transition-all flex items-center space-x-1.5 cursor-pointer"
+          >
+            <span>+ Enviar a Bolsa Común</span>
+          </button>
+          <button
+            v-if="canManageBulkActions && bolsaFlores.length > 0"
+            @click="handleVaciarBolsaComun"
+            :disabled="isEmptyingBolsa"
+            class="px-3.5 py-2 text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-xl transition-all flex items-center space-x-1.5 cursor-pointer disabled:opacity-50"
+          >
+            <span>{{ isEmptyingBolsa ? "Vaciando..." : "Vaciar Bolsa Común" }}</span>
+          </button>
+          <button
             @click="loadBolsaComunFlores"
             :disabled="isLoadingBolsa"
             class="px-4 py-2 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-all flex items-center space-x-1.5 cursor-pointer disabled:opacity-50"
@@ -278,12 +293,12 @@
                 <td class="px-5 py-3.5">
                   <div class="flex items-center gap-2">
                     <span
-                      :class="isHembra(item.sxo) ? 'bg-pink-100 text-pink-700 border-pink-200' : 'bg-sky-100 text-sky-700 border-sky-200'"
+                      :class="isFemaleItem(item) ? 'bg-pink-100 text-pink-700 border-pink-200' : 'bg-sky-100 text-sky-700 border-sky-200'"
                       class="px-2.5 py-0.5 rounded text-[10px] font-bold border"
                     >
-                      {{ isHembra(item.sxo) ? '♀ Hembra' : '♂ Macho' }}
+                      {{ isFemaleItem(item) ? '♀ Hembra' : '♂ Macho' }}
                     </span>
-                    <span v-if="item.polen" class="text-[10px] text-slate-400 font-semibold">Polen: {{ item.polen }}%</span>
+                    <span v-if="item.polen !== null && item.polen !== undefined && item.polen !== ''" class="text-[10px] text-slate-400 font-semibold">Polen: {{ item.polen }}%</span>
                   </div>
                 </td>
                 <td class="px-5 py-3.5 text-slate-600">
@@ -345,10 +360,17 @@ import FloracionImportWizard from "@/components/floracion/FloracionImportWizard.
 import BolsaComunModal from "@/components/floracion/BolsaComunModal.vue";
 import VarietyProfileDrawer from "@/components/VarietyProfileDrawer.vue";
 import floweringService from "@/services/flowering.services";
+import CrossingsService from "@/services/crossings.services";
+import { useUserStore } from "@/stores/user";
 import { useToast } from "vue-toastification";
 
 const toast = useToast();
+const userStore = useUserStore();
 const floweringListsStore = useFloweringStore();
+
+const canManageBulkActions = computed(() =>
+  ["JEFE", "ADMIN", "LIDER"].includes(String(userStore.userInfo?.role || "").toUpperCase())
+);
 
 const activeTab = ref<"tabla" | "bolsa">("tabla");
 const verHistorico = ref(false);
@@ -356,6 +378,7 @@ const isLoading = ref(false);
 const isImportWizardOpen = ref(false);
 const isBolsaComunModalOpen = ref(false);
 const isEmptyingAll = ref(false);
+const isEmptyingBolsa = ref(false);
 
 const handleVaciarTodasLasFlores = async () => {
   if (!window.confirm('¿Está seguro de vaciar TODAS las flores disponibles en TODOS los proyectos? Esta acción deshabilitará todas las flores actualmente libres.')) {
@@ -368,9 +391,26 @@ const handleVaciarTodasLasFlores = async () => {
     await floweringListsStore.getFlowering(verHistorico.value);
     await loadBolsaComunFlores();
   } catch (err: any) {
-    toast.error(err?.response?.data?.message || 'Error al vaciar las flores.');
+    toast.error(err?.response?.data?.message || err?.message || 'Error al vaciar las flores.');
   } finally {
     isEmptyingAll.value = false;
+  }
+};
+
+const handleVaciarBolsaComun = async () => {
+  if (!window.confirm('¿Está seguro de vaciar la bolsa común? Todas las flores disponibles en bolsa común regresarán a su proyecto original.')) {
+    return;
+  }
+  isEmptyingBolsa.value = true;
+  try {
+    const res = await CrossingsService.vaciarBolsaComun();
+    toast.success(res?.data?.message || 'Bolsa común vaciada correctamente.');
+    await floweringListsStore.getFlowering(verHistorico.value);
+    await loadBolsaComunFlores();
+  } catch (err: any) {
+    toast.error(err?.response?.data?.message || err?.message || 'Error al vaciar la bolsa común.');
+  } finally {
+    isEmptyingBolsa.value = false;
   }
 };
 
@@ -408,6 +448,13 @@ const isMacho = (sxo?: string) => {
   return s.includes("macho") || s.includes("masculino") || s === "md" || s === "mf" || s.startsWith("m");
 };
 
+const isFemaleItem = (item: any): boolean => {
+  if (isHembra(item?.sxo)) return true;
+  if (isMacho(item?.sxo)) return false;
+  const p = Number(String(item?.polen ?? "").replace(",", "."));
+  return !isNaN(p) && item?.polen !== null && item?.polen !== undefined && item?.polen !== "" ? p <= 20 : false;
+};
+
 const loadBolsaComunFlores = async () => {
   isLoadingBolsa.value = true;
   try {
@@ -437,9 +484,9 @@ const filteredBolsaFlores = computed(() => {
 
     let matchSex = true;
     if (sexBolsaFilter.value === "Hembra") {
-      matchSex = isHembra(item.sxo);
+      matchSex = isFemaleItem(item);
     } else if (sexBolsaFilter.value === "Macho") {
-      matchSex = isMacho(item.sxo);
+      matchSex = !isFemaleItem(item);
     }
 
     return matchText && matchSex;
@@ -455,11 +502,11 @@ const uniqueVarietiesBolsa = computed(() => {
 });
 
 const countHembrasBolsa = computed(() => {
-  return bolsaFlores.value.filter((f) => isHembra(f.sxo)).reduce((acc, f) => acc + (parseInt(f.cantidad) || 0), 0);
+  return bolsaFlores.value.filter((f) => isFemaleItem(f)).reduce((acc, f) => acc + (parseInt(f.cantidad) || 0), 0);
 });
 
 const countMachosBolsa = computed(() => {
-  return bolsaFlores.value.filter((f) => isMacho(f.sxo)).reduce((acc, f) => acc + (parseInt(f.cantidad) || 0), 0);
+  return bolsaFlores.value.filter((f) => !isFemaleItem(f)).reduce((acc, f) => acc + (parseInt(f.cantidad) || 0), 0);
 });
 
 const onImportSuccess = async () => {
