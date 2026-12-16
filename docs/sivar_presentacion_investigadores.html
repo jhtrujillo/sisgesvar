@@ -1149,12 +1149,13 @@
           v1: "Pantalla principal dañada y sin carga operativa de tratamientos desde Excel.",
           v2: "No existía en esta versión.",
           v3: "Funcionaba aparte en otra aplicación y solo dejaba trabajar en Estado I (los demás estados estaban apagados).",
-          v4: "Integrado dentro del mismo SIVAR con 5 estados de selección activos y control seguro del inventario de plántulas."
+          v4: "Integrado dentro del mismo SIVAR con 5 estados de selección activos, control seguro del inventario de plántulas, eliminación parcial de plantas y Mapa de Parcelas."
         },
         gains: [
           "Ahora vive en la misma plataforma junto a Viveros, Floración y Cruzamientos (sin cambiar de sistema).",
           "Habilita 5 estados de selección (Estado I en prueba, Estado I probado, Estado II, Estado III y Pruebas Regionales).",
-          "Descuenta y devuelve automáticamente las plántulas disponibles al agregar o quitar tratamientos."
+          "Descuenta y devuelve automáticamente las plántulas disponibles al agregar o quitar tratamientos (incluso por cantidad parcial de plantas).",
+          "Incluye Mapa de Parcelas por diseño y por proyecto, además de gestión de testigos fijos (Sí) y móviles."
         ],
         gaps: [
           "En SIVAR v2 este módulo no existía.",
@@ -1165,7 +1166,7 @@
           ["Trabajar en 5 estados de selección", "ok", "no", ["warn", "Solo Estado I"], "ok"],
           ["Filtrar tratamientos por temporada y plántulas", ["warn", "Carga Excel dañada"], "no", "ok", "ok"],
           ["Descontar y devolver plántulas de forma segura", ["warn", "Descontaba tabla equivocada"], "no", ["warn", "Sin respaldo seguro"], "ok"],
-          ["Agregar testigos fijos y testigos móviles", "ok", "no", "ok", ["warn", "Vista testigos pendiente en Individual"]]
+          ["Agregar testigos fijos y testigos móviles", "ok", "no", "ok", "ok"]
         ]
       },
       {
@@ -1206,12 +1207,12 @@
           v1: "Generaba y cargaba Excel, pero fallaba al intentar editar una fila y tenía herramientas antiguas que ya no funcionan.",
           v2: "No existía en esta versión.",
           v3: "Solo funcionaba para Estado I, mostraba clones en cero y creaba las filas muy lentamente una por una.",
-          v4: "Integrado para cualquier estado con diseño generado, crea libros rápidamente y descarga la planilla Excel lista para campo."
+          v4: "Integrado para cualquier estado con diseño generado; crea libros rápidamente, edita variables, exporta e importa evaluaciones desde Excel y guarda valores en línea."
         },
         gains: [
-          "Permite armar el Libro de Campo eligiendo las variables por área (agronomía, sanidad, calidad, etc.) para cualquier estado.",
-          "Genera las tablas de Familias e Individual mucho más rápido y valida antes que exista el diseño estadístico.",
-          "Permite buscar dentro de cualquier dato del libro y descargar la planilla limpia a Excel."
+          "Permite armar el Libro de Campo eligiendo y editando las variables por área (agronomía, sanidad, calidad, etc.) para cualquier estado.",
+          "Genera las tablas de Familias e Individual mucho más rápido, sincroniza columnas desde diseños hermanos y valida antes que exista el diseño estadístico.",
+          "Permite buscar dentro de cualquier dato del libro, descargar la planilla limpia a Excel e importar evaluaciones diligenciadas desde Excel (.xlsx/.xls/.csv) guardando los valores directamente."
         ],
         gaps: [
           "En SIVAR v2 no existía.",

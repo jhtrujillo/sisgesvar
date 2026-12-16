@@ -207,6 +207,23 @@
           >
             Limpiar
           </button>
+
+          <button
+            v-if="model.nProyecto && model.nSerie && model.nEstado"
+            type="button"
+            @click.prevent="abrirMapaProyecto"
+            class="px-3.5 py-2 border border-emerald-600 shadow-sm text-xs font-bold rounded-xl text-emerald-700 bg-emerald-50 hover:bg-emerald-100 transition-all cursor-pointer inline-flex items-center gap-1.5"
+            title="Visualizar mapa físico de parcelas del proyecto"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"
+              />
+            </svg>
+            Ver Mapa del Proyecto
+          </button>
         </div>
       </div>
     </div>
@@ -484,6 +501,19 @@
                 </svg>
                 Añadir Selección
               </button>
+              <button
+                @click="removeSelectedTreatmentsF"
+                class="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-lg shadow-2xs transition-all cursor-pointer inline-flex items-center"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                  <path
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
+                  />
+                </svg>
+                Eliminar Selección
+              </button>
             </div>
             <div class="flex items-center gap-2" v-else-if="activeTab === 'testigos' || activeTab === 'testigosMoviles'">
               <button
@@ -516,6 +546,7 @@
                   <th class="px-4 py-2.5 text-left text-[11px] font-bold uppercase text-slate-600">Origen</th>
                   <th class="px-4 py-2.5 text-center text-[11px] font-bold uppercase text-slate-600">No. Plantas</th>
                   <th class="px-4 py-2.5 text-center text-[11px] font-bold uppercase text-slate-600">Plantas Almacenadas</th>
+                  <th class="px-4 py-2.5 text-center text-[11px] font-bold uppercase text-slate-600">Acciones</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-50 bg-white">
@@ -528,9 +559,25 @@
                   <td class="px-4 py-2 text-xs text-slate-600">{{ row.orgen }}</td>
                   <td class="px-4 py-2 text-xs text-center font-mono font-semibold text-slate-700">{{ row.nmro_clnes }}</td>
                   <td class="px-4 py-2 text-xs text-center font-mono text-slate-600">{{ row.plntlas_ttles }}</td>
+                  <td class="px-4 py-2 text-center">
+                    <button
+                      @click="removeSingleTreatmentF(row)"
+                      class="inline-flex items-center px-2 py-1 bg-rose-50 text-rose-600 hover:bg-rose-100 hover:text-rose-700 text-[11px] font-bold rounded-lg transition-all cursor-pointer border border-rose-200/60"
+                      title="Quitar tratamiento"
+                    >
+                      <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5 mr-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
+                        />
+                      </svg>
+                      Quitar
+                    </button>
+                  </td>
                 </tr>
                 <tr v-if="paginatedDataTreatmentsExperimentsF.length === 0">
-                  <td colspan="6" class="px-4 py-8 text-center text-slate-400 text-xs">No hay tratamientos asignados a Familias.</td>
+                  <td colspan="7" class="px-4 py-8 text-center text-slate-400 text-xs">No hay tratamientos asignados a Familias.</td>
                 </tr>
               </tbody>
             </table>
@@ -686,6 +733,19 @@
                 </svg>
                 Añadir Selección
               </button>
+              <button
+                @click="removeSelectedTreatmentsI"
+                class="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-lg shadow-2xs transition-all cursor-pointer inline-flex items-center"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                  <path
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
+                  />
+                </svg>
+                Eliminar Selección
+              </button>
             </div>
           </div>
 
@@ -707,6 +767,7 @@
                   <th class="px-4 py-2.5 text-left text-[11px] font-bold uppercase text-slate-600">Origen</th>
                   <th class="px-4 py-2.5 text-center text-[11px] font-bold uppercase text-slate-600">No. Plantas</th>
                   <th class="px-4 py-2.5 text-center text-[11px] font-bold uppercase text-slate-600">Plantas Almacenadas</th>
+                  <th class="px-4 py-2.5 text-center text-[11px] font-bold uppercase text-slate-600">Acciones</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-50 bg-white">
@@ -719,9 +780,25 @@
                   <td class="px-4 py-2 text-xs text-slate-600">{{ row.orgen }}</td>
                   <td class="px-4 py-2 text-xs text-center font-mono font-semibold text-slate-700">{{ row.nmro_clnes }}</td>
                   <td class="px-4 py-2 text-xs text-center font-mono text-slate-600">{{ row.plntlas_ttles }}</td>
+                  <td class="px-4 py-2 text-center">
+                    <button
+                      @click="removeSingleTreatmentI(row)"
+                      class="inline-flex items-center px-2 py-1 bg-rose-50 text-rose-600 hover:bg-rose-100 hover:text-rose-700 text-[11px] font-bold rounded-lg transition-all cursor-pointer border border-rose-200/60"
+                      title="Quitar tratamiento"
+                    >
+                      <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5 mr-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
+                        />
+                      </svg>
+                      Quitar
+                    </button>
+                  </td>
                 </tr>
                 <tr v-if="paginatedDataTreatmentsExperimentsI.length === 0">
-                  <td colspan="6" class="px-4 py-8 text-center text-slate-400 text-xs">No hay tratamientos asignados a Individual.</td>
+                  <td colspan="7" class="px-4 py-8 text-center text-slate-400 text-xs">No hay tratamientos asignados a Individual.</td>
                 </tr>
               </tbody>
             </table>
@@ -828,13 +905,29 @@
             <textarea v-model="model.cDescripcionF" rows="2" class="w-full p-2 border border-slate-200 rounded-xl text-xs bg-white"></textarea>
           </div>
 
-          <button
-            type="button"
-            @click="actualizarDiseno('F')"
-            class="w-full py-2 bg-cenicana hover:bg-cenicana-700 text-white text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer"
-          >
-            Actualizar Diseño Familias
-          </button>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <button
+              type="button"
+              @click="actualizarDiseno('F')"
+              class="w-full py-2 bg-cenicana hover:bg-cenicana-700 text-white text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer"
+            >
+              Actualizar Diseño Familias
+            </button>
+            <button
+              type="button"
+              @click="abrirMapa('F')"
+              class="w-full py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer inline-flex items-center justify-center gap-1.5"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-emerald-200" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"
+                />
+              </svg>
+              Ver Mapa Físico (F)
+            </button>
+          </div>
         </div>
 
         <!-- Diseño Individual -->
@@ -895,13 +988,29 @@
             <textarea v-model="model.cDescripcionI" rows="2" class="w-full p-2 border border-slate-200 rounded-xl text-xs bg-white"></textarea>
           </div>
 
-          <button
-            type="button"
-            @click="actualizarDiseno('I')"
-            class="w-full py-2 bg-purple-700 hover:bg-purple-800 text-white text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer"
-          >
-            Actualizar Diseño Individual
-          </button>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <button
+              type="button"
+              @click="actualizarDiseno('I')"
+              class="w-full py-2 bg-purple-700 hover:bg-purple-800 text-white text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer"
+            >
+              Actualizar Diseño Individual
+            </button>
+            <button
+              type="button"
+              @click="abrirMapa('I')"
+              class="w-full py-2 bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer inline-flex items-center justify-center gap-1.5"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-indigo-200" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"
+                />
+              </svg>
+              Ver Mapa Físico (I)
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -1031,9 +1140,12 @@
                 <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
               </svg>
             </span>
-            Agregar Variedad Testigo ({{ currentTestigoType === 'Si' ? 'Fijo' : 'Móvil' }})
+            Agregar Variedad Testigo ({{ currentTestigoType === "Si" ? "Fijo" : "Móvil" }})
           </h3>
-          <button @click="isModalTestigosOpen = false" class="text-slate-400 hover:text-slate-600 rounded-lg p-1 hover:bg-slate-200/60 transition-all cursor-pointer">
+          <button
+            @click="isModalTestigosOpen = false"
+            class="text-slate-400 hover:text-slate-600 rounded-lg p-1 hover:bg-slate-200/60 transition-all cursor-pointer"
+          >
             <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
               <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
             </svg>
@@ -1050,7 +1162,13 @@
               placeholder="Buscar variedad testigo (ej. CC 85-92, CC 93-4418)..."
               class="w-full pl-9 pr-4 py-2 border border-slate-200 rounded-xl text-xs text-slate-700 placeholder-slate-400 focus:ring-2 focus:ring-purple-100 focus:border-purple-600 bg-white"
             />
-            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-slate-400 absolute left-3 top-2.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              class="h-4 w-4 text-slate-400 absolute left-3 top-2.5"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+            >
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
             </svg>
           </div>
@@ -1066,7 +1184,12 @@
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-50 bg-white">
-                <tr v-for="row in listVarietiesTestigos" :key="row.tratamiento" class="hover:bg-slate-50/60 transition-all cursor-pointer" @click="row.selected = !row.selected">
+                <tr
+                  v-for="row in listVarietiesTestigos"
+                  :key="row.tratamiento"
+                  class="hover:bg-slate-50/60 transition-all cursor-pointer"
+                  @click="row.selected = !row.selected"
+                >
                   <td class="px-3 py-2 text-center">
                     <input type="checkbox" v-model="row.selected" @click.stop class="rounded border-slate-300 text-purple-600 focus:ring-purple-400" />
                   </td>
@@ -1083,11 +1206,275 @@
 
         <!-- Modal Footer -->
         <div class="px-6 py-3 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2">
-          <button @click="isModalTestigosOpen = false" class="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-200/60 rounded-xl transition-all cursor-pointer">
+          <button
+            @click="isModalTestigosOpen = false"
+            class="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-200/60 rounded-xl transition-all cursor-pointer"
+          >
             Cancelar
           </button>
-          <button @click="addSelectedTestigos" class="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer">
+          <button
+            @click="addSelectedTestigos"
+            class="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer"
+          >
             Añadir Testigo(s)
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL: QUITAR CANTIDAD DE PLANTAS DE UN TRATAMIENTO -->
+    <div v-if="isModalQuitarOpen" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4 animate-fade-in">
+      <div class="bg-white rounded-2xl shadow-xl max-w-md w-full overflow-hidden border border-slate-100">
+        <!-- Header -->
+        <div class="px-5 py-4 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
+          <h3 class="text-sm font-extrabold text-slate-800 flex items-center gap-2">
+            <span class="p-1.5 bg-rose-100 text-rose-600 rounded-lg">
+              <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
+                />
+              </svg>
+            </span>
+            Quitar Plantas de Tratamiento
+          </h3>
+          <button
+            @click="isModalQuitarOpen = false"
+            class="text-slate-400 hover:text-slate-600 rounded-lg p-1 hover:bg-slate-200/60 transition-all cursor-pointer"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <!-- Body -->
+        <div class="p-5 space-y-4">
+          <!-- Info Card -->
+          <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-100 space-y-1.5">
+            <div class="flex justify-between items-center text-xs">
+              <span class="text-slate-500 font-semibold">Tratamiento / Familia:</span>
+              <span class="font-bold font-mono text-slate-800">{{ treatmentToQuitar?.no_crzmnto }}</span>
+            </div>
+            <div class="flex justify-between items-center text-xs">
+              <span class="text-slate-500 font-semibold">Pedigree:</span>
+              <span class="font-medium text-slate-700 truncate max-w-[200px]" :title="treatmentToQuitar?.pdgree">{{ treatmentToQuitar?.pdgree }}</span>
+            </div>
+            <div class="flex justify-between items-center text-xs pt-1.5 border-t border-slate-200/60">
+              <span class="text-slate-500 font-semibold">Plantas Asignadas Actualmente:</span>
+              <span class="font-extrabold font-mono text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200/60">
+                {{ treatmentToQuitar?.nmro_clnes }} plantas
+              </span>
+            </div>
+          </div>
+
+          <!-- Input Plantas a Quitar -->
+          <div>
+            <label class="block text-xs font-bold text-slate-700 uppercase mb-1.5"> Cantidad de plantas a quitar: <span class="text-rose-500">*</span> </label>
+            <div class="flex gap-2">
+              <input
+                type="number"
+                min="1"
+                :max="Number(treatmentToQuitar?.nmro_clnes || 1)"
+                v-model.number="cantidadPlantasAQuitar"
+                class="block w-full px-3 py-2 border border-slate-200 rounded-xl text-sm font-bold text-slate-800 bg-white focus:ring-2 focus:ring-rose-100 focus:border-rose-500 transition-all text-center"
+              />
+              <button
+                type="button"
+                @click="cantidadPlantasAQuitar = Number(treatmentToQuitar?.nmro_clnes || 1)"
+                class="px-3 py-2 text-xs font-bold rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition-all whitespace-nowrap cursor-pointer"
+                title="Quitar todas las plantas asignadas"
+              >
+                Todas ({{ treatmentToQuitar?.nmro_clnes }})
+              </button>
+            </div>
+            <!-- Botones de ayuda rápida -->
+            <div class="flex items-center gap-1.5 mt-2">
+              <button
+                type="button"
+                v-if="Number(treatmentToQuitar?.nmro_clnes) > 1"
+                @click="cantidadPlantasAQuitar = 1"
+                class="px-2 py-1 text-[11px] font-semibold rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 cursor-pointer"
+              >
+                1 planta
+              </button>
+              <button
+                type="button"
+                v-if="Number(treatmentToQuitar?.nmro_clnes) > 2"
+                @click="cantidadPlantasAQuitar = Math.floor(Number(treatmentToQuitar?.nmro_clnes) / 2)"
+                class="px-2 py-1 text-[11px] font-semibold rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 cursor-pointer"
+              >
+                Mitad ({{ Math.floor(Number(treatmentToQuitar?.nmro_clnes) / 2) }})
+              </button>
+            </div>
+          </div>
+
+          <!-- Resumen de la acción -->
+          <div
+            class="p-3 rounded-xl text-xs"
+            :class="
+              cantidadPlantasAQuitar >= Number(treatmentToQuitar?.nmro_clnes)
+                ? 'bg-amber-50 text-amber-900 border border-amber-200/80'
+                : 'bg-blue-50 text-blue-900 border border-blue-200/80'
+            "
+          >
+            <p v-if="cantidadPlantasAQuitar >= Number(treatmentToQuitar?.nmro_clnes)" class="flex items-start gap-1.5">
+              <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 shrink-0 text-amber-600 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="2"
+                  d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
+                />
+              </svg>
+              <span
+                >Se quitarán <strong>todas</strong> las plantas ({{ cantidadPlantasAQuitar }}). La fila se eliminará del experimento y volverán a estar
+                disponibles.</span
+              >
+            </p>
+            <p v-else class="flex items-start gap-1.5">
+              <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 shrink-0 text-blue-600 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              <span
+                >Se quitarán <strong>{{ cantidadPlantasAQuitar }}</strong> plantas. El tratamiento quedará con
+                <strong>{{ Number(treatmentToQuitar?.nmro_clnes) - cantidadPlantasAQuitar }}</strong> plantas en el experimento.</span
+              >
+            </p>
+          </div>
+        </div>
+
+        <!-- Footer -->
+        <div class="px-5 py-3 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2">
+          <button
+            type="button"
+            @click="isModalQuitarOpen = false"
+            class="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-200/60 rounded-xl transition-all cursor-pointer"
+          >
+            Cancelar
+          </button>
+          <button
+            type="button"
+            @click="confirmarQuitarPlantas"
+            :disabled="!cantidadPlantasAQuitar || cantidadPlantasAQuitar <= 0 || isRemovingPlants"
+            class="inline-flex items-center px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer disabled:opacity-50"
+          >
+            <svg v-if="isRemovingPlants" class="animate-spin -ml-1 mr-1.5 h-3.5 w-3.5 text-white" fill="none" viewBox="0 0 24 24">
+              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+              <path
+                class="opacity-75"
+                fill="currentColor"
+                d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+              ></path>
+            </svg>
+            <svg v-else xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5 mr-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+              <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
+              />
+            </svg>
+            Confirmar y Quitar
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL MAPA FÍSICO DE PARCELAS -->
+    <MapaParcelasModal
+      :is-open="isMapaModalOpen"
+      :id-dsno-enc="mapaTargetDisenoId"
+      :id-pr="mapaTargetPr"
+      :srie="mapaTargetSrie"
+      :estdo="mapaTargetEstdo"
+      @close="isMapaModalOpen = false"
+    />
+
+    <div v-if="isConfirmModalOpen" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 animate-fade-in">
+      <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden border border-slate-100">
+        <div class="p-5 bg-amber-500/10 border-b border-amber-200/60 flex items-start gap-3">
+          <div class="p-2.5 bg-amber-500 text-white rounded-xl shadow-xs shrink-0">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
+              />
+            </svg>
+          </div>
+          <div>
+            <h3 class="text-base font-bold text-slate-800">¿Actualizar diseño y regenerar parcelas?</h3>
+            <p class="text-xs text-amber-800 font-semibold mt-0.5">Ensayo de {{ tipoToActualizar === "F" ? "Familias (F)" : "Individual (I)" }}</p>
+          </div>
+        </div>
+
+        <!-- Body de Advertencia -->
+        <div class="p-6 space-y-4 text-xs text-slate-600">
+          <div class="p-3.5 bg-amber-50 border border-amber-200/80 rounded-xl space-y-2 text-amber-900">
+            <p class="font-bold flex items-center gap-1.5"><span>⚠️</span> Esta acción afecta directamente al Libro de Campo:</p>
+            <ul class="list-disc list-inside space-y-1 text-[11px] text-amber-800 leading-relaxed">
+              <li><strong>Recalculará la distribución física de parcelas</strong> y la aleatorización en campo según los nuevos parámetros.</li>
+              <li>
+                Si este ensayo <strong>ya fue sembrado</strong> o <strong>cuenta con evaluaciones tomadas</strong>, re-sortear las parcelas alterará la
+                ubicación de los tratamientos.
+              </li>
+            </ul>
+          </div>
+
+          <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200/70 space-y-1.5 text-[11px]">
+            <div class="font-bold text-slate-700 uppercase tracking-wider mb-1 text-[10px]">Parámetros a guardar:</div>
+            <div class="flex justify-between">
+              <span class="text-slate-500">Localidades:</span>
+              <span class="font-bold text-slate-800">{{ tipoToActualizar === "F" ? model.nLocalidadesF : model.nLocalidadesI }}</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-slate-500">Repeticiones:</span>
+              <span class="font-bold text-slate-800">{{ tipoToActualizar === "F" ? model.nRepeticionesF : model.nRepeticionesI }}</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-slate-500">Tratamientos:</span>
+              <span class="font-bold text-slate-800">{{ tipoToActualizar === "F" ? model.nTratamientoF : model.nTratamientoI }}</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-slate-500">Testigos:</span>
+              <span class="font-bold text-slate-800">{{ tipoToActualizar === "F" ? model.nTestigosF : model.nTestigosI }}</span>
+            </div>
+          </div>
+
+          <p class="text-[11px] text-slate-500 italic">
+            Solo confirme si el experimento se encuentra en etapa de diseño/planeación previa a siembra o si está seguro de generar un nuevo croquis.
+          </p>
+        </div>
+
+        <!-- Footer de Acciones -->
+        <div class="px-6 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2.5">
+          <button
+            type="button"
+            @click="isConfirmModalOpen = false"
+            :disabled="isUpdatingDesign"
+            class="px-4 py-2 border border-slate-200 text-xs font-semibold rounded-xl text-slate-600 bg-white hover:bg-slate-100 transition-all cursor-pointer"
+          >
+            Cancelar
+          </button>
+          <button
+            type="button"
+            @click="ejecutarActualizarDiseno"
+            :disabled="isUpdatingDesign"
+            class="inline-flex items-center px-4 py-2 bg-cenicana hover:bg-cenicana-700 text-white text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer disabled:opacity-50"
+          >
+            <svg v-if="isUpdatingDesign" class="animate-spin -ml-1 mr-2 h-4 w-4 text-white" fill="none" viewBox="0 0 24 24">
+              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+              <path
+                class="opacity-75"
+                fill="currentColor"
+                d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+              ></path>
+            </svg>
+            <svg v-else xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+            </svg>
+            Sí, Actualizar y Regenerar
           </button>
         </div>
       </div>
@@ -1096,9 +1483,11 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, onMounted, watch, computed, ref } from "vue";
+import { reactive, onMounted, onUnmounted, watch, computed, ref } from "vue";
+import { onBeforeRouteLeave } from "vue-router";
 import BackButton from "@/components/BackButton.vue";
 import ComboBoxMultiple from "@/components/ComboBoxMultiple.vue";
+import MapaParcelasModal from "@/components/MapaParcelasModal.vue";
 import urls from "@/services/urls";
 import api from "@/services/api";
 import { useSearchParametersStore } from "@/stores/parametersexperiments";
@@ -1124,6 +1513,43 @@ const addDesingsDetailsStore = useAddDesingsDetailsStore();
 
 const isSearching = ref(false);
 const activeTrialTypeTab = ref<"F" | "I">("F");
+
+// Confirmación y Advertencia de Actualización de Diseño Modal State
+const isConfirmModalOpen = ref(false);
+const isUpdatingDesign = ref(false);
+const tipoToActualizar = ref<"F" | "I">("F");
+
+// Mapa Parcelas Modal State
+const isMapaModalOpen = ref(false);
+const mapaTargetDisenoId = ref<number | string | null>(null);
+const mapaTargetPr = ref<number | string | null>(null);
+const mapaTargetSrie = ref<number | string | null>(null);
+const mapaTargetEstdo = ref<string | null>(null);
+
+const abrirMapa = (tipo: "F" | "I") => {
+  const disenoId = tipo === "F" ? dataListIdDisenoF.value : dataListIdDisenoI.value;
+  if (!disenoId) {
+    toast.error(`No existe ID de diseño para ${tipo === "F" ? "Familias" : "Individual"}. Inicialice el experimento primero.`);
+    return;
+  }
+  mapaTargetDisenoId.value = disenoId;
+  mapaTargetPr.value = null;
+  mapaTargetSrie.value = null;
+  mapaTargetEstdo.value = null;
+  isMapaModalOpen.value = true;
+};
+
+const abrirMapaProyecto = () => {
+  if (!model.nProyecto || !model.nSerie || !model.nEstado) {
+    toast.error("Seleccione Proyecto, Serie y Estado para ver el mapa del proyecto.");
+    return;
+  }
+  mapaTargetDisenoId.value = null;
+  mapaTargetPr.value = model.nProyecto;
+  mapaTargetSrie.value = model.nSerie;
+  mapaTargetEstdo.value = model.nEstado;
+  isMapaModalOpen.value = true;
+};
 
 const model = reactive<{
   nPrograma: string | null;
@@ -1345,13 +1771,91 @@ const closeModal = () => {
   isModalOpen.value = false;
 };
 
+// Limpiar formulario y stores por completo
+const limpiarFormularioCompleto = () => {
+  model.nPrograma = null;
+  model.nArea = null;
+  model.nProyecto = null;
+  model.nSerie = null;
+  model.nEstado = null;
+  model.nTemporada = null;
+  model.nCruzMadre = null;
+  model.nCruzPadre = null;
+  model.cTipoEnsayo = null;
+  model.nTipoParcela = null;
+  model.nMinimoPlantas = 0;
+  model.nTotalPlantas = 0;
+  model.nIdDisenoF = null;
+  model.nIdDisenoI = null;
+  model.nIdDiseno = null;
+  model.tipoTabla = null;
+  model.listRegistros = null;
+  model.selectedRegistro = null;
+  model.nPlantulasDisponibles = 0;
+  model.nPlantulasTratamiento = "";
+  model.nDisenoExpF = null;
+  model.nLocalidadesF = 0;
+  model.nRepeticionesF = 0;
+  model.nTratamientoF = 0;
+  model.nTestigosF = 0;
+  model.nTestigosMovilF = 0;
+  model.nParcelaPpalF = 0;
+  model.cDescripcionF = null;
+  model.nDisenoExpI = null;
+  model.nLocalidadesI = 0;
+  model.nRepeticionesI = 0;
+  model.nTratamientoI = 0;
+  model.nTestigosI = 0;
+  model.nTestigosMovilI = 0;
+  model.nParcelaPpalI = 0;
+  model.cDescripcionI = null;
+
+  tableData.value = [];
+  tableDataTreatmentsExperimentsF.value = [];
+  tableDataTreatmentsExperimentsI.value = [];
+  tableDataTestigosF.value = [];
+  tableDataTestigosM.value = [];
+  tableDataTestigosFI.value = [];
+  tableDataTestigosMI.value = [];
+  listVarietiesTestigos.value = [];
+
+  currentPage.value = 1;
+  currentPageTreatmentsExperimentsF.value = 1;
+  currentPageTreatmentsExperimentsI.value = 1;
+  activeTrialTypeTab.value = "F";
+  activeTab.value = "tratamientos";
+  activeTabI.value = "tratamientosI";
+  isModalOpen.value = false;
+  isModalQuitarOpen.value = false;
+  isModalTestigosOpen.value = false;
+  isMapaModalOpen.value = false;
+  isConfirmModalOpen.value = false;
+  isUpdatingDesign.value = false;
+
+  experimentsStore.resetExperiments();
+  treatmentsExperimentsStore.resetTreatmentsExperiments();
+  treatmentsSeasonStore.resetTreatmentsSeason();
+  areasProgramStore.resetAreasProgram();
+  projectsAreaStore.resetProjectsArea();
+};
+
 // Carga Inicial
 onMounted(async () => {
+  limpiarFormularioCompleto();
   try {
     await searchParametersStore.getSearchParametersResult();
   } catch (error) {
     console.error("Error al cargar datos iniciales:", error);
   }
+});
+
+// Limpieza al salir de la vista o cambiar de ruta
+onBeforeRouteLeave(() => {
+  limpiarFormularioCompleto();
+});
+
+onUnmounted(() => {
+  limpiarFormularioCompleto();
 });
 
 // Watchers de cascada
@@ -1362,6 +1866,11 @@ watch(
       model.nArea = null;
       model.nProyecto = null;
       await areasProgramStore.getAreasProgramList(newProgram);
+    } else {
+      model.nArea = null;
+      model.nProyecto = null;
+      areasProgramStore.resetAreasProgram();
+      projectsAreaStore.resetProjectsArea();
     }
   },
   { immediate: true }
@@ -1373,10 +1882,31 @@ watch(
     if (newArea) {
       model.nProyecto = null;
       await projectsAreaStore.getProjectsAreaList(newArea);
+    } else {
+      model.nProyecto = null;
+      projectsAreaStore.resetProjectsArea();
     }
   },
   { immediate: true }
 );
+
+// Resetear experimento previo si el usuario cambia los parámetros de búsqueda principales
+watch([() => model.nProyecto, () => model.nSerie, () => model.nEstado], ([newProj, newSerie, newEstado], [oldProj, oldSerie, oldEstado]) => {
+  if (oldProj !== undefined || oldSerie !== undefined || oldEstado !== undefined) {
+    if (newProj !== oldProj || newSerie !== oldSerie || newEstado !== oldEstado) {
+      experimentsStore.resetExperiments();
+      treatmentsExperimentsStore.resetTreatmentsExperiments();
+      treatmentsSeasonStore.resetTreatmentsSeason();
+      tableDataTreatmentsExperimentsF.value = [];
+      tableDataTreatmentsExperimentsI.value = [];
+      tableDataTestigosF.value = [];
+      tableDataTestigosM.value = [];
+      tableDataTestigosFI.value = [];
+      tableDataTestigosMI.value = [];
+      tableData.value = [];
+    }
+  }
+});
 
 // Buscar experimento
 const buscarExperimento = async () => {
@@ -1419,13 +1949,13 @@ const crearNuevoExperimento = async () => {
 // Carga de tratamientos y detalles
 const dataListIdDisenoF = computed(() => {
   const exps = experimentsStore.experimentsFilter?.experimento || [];
-  const f = exps.find((e: any) => e.tpo_ensyo === 'F');
+  const f = exps.find((e: any) => e.tpo_ensyo === "F");
   return f ? f.id_dsno_enc : exps[0]?.id_dsno_enc;
 });
 
 const dataListIdDisenoI = computed(() => {
   const exps = experimentsStore.experimentsFilter?.experimento || [];
-  const i = exps.find((e: any) => e.tpo_ensyo === 'I');
+  const i = exps.find((e: any) => e.tpo_ensyo === "I");
   return i ? i.id_dsno_enc : exps[1]?.id_dsno_enc;
 });
 const tratamientosF = computed(() => treatmentsExperimentsStore.treatmentsExperimentsFilter?.tratamientosF || []);
@@ -1501,6 +2031,17 @@ const refreshTreatmentsTables = async () => {
     model.nTestigosF = tableDataTestigosF.value.length + tableDataTestigosM.value.length;
     model.nTratamientoI = tableDataTreatmentsExperimentsI.value.length;
     model.nTestigosI = tableDataTestigosFI.value.length + tableDataTestigosMI.value.length;
+  } else {
+    tableDataTreatmentsExperimentsF.value = [];
+    tableDataTreatmentsExperimentsI.value = [];
+    tableDataTestigosF.value = [];
+    tableDataTestigosM.value = [];
+    tableDataTestigosFI.value = [];
+    tableDataTestigosMI.value = [];
+    model.nTratamientoF = 0;
+    model.nTestigosF = 0;
+    model.nTratamientoI = 0;
+    model.nTestigosI = 0;
   }
 };
 
@@ -1562,6 +2103,109 @@ const addSelectedTreatmentsExperimentsI = async () => {
   }
 };
 
+// Eliminar tratamiento(s) de la tabla
+const removeTreatment = async (tipo: "F" | "I", rows: Array<{ id_dsno_det: string; trtmnto: string; nmro_clnes: string }>) => {
+  const targetDisenoId = tipo === "F" ? dataListIdDisenoF.value : dataListIdDisenoI.value;
+  if (!targetDisenoId) {
+    toast.error("No se encontró el diseño del experimento.");
+    return;
+  }
+
+  const arrIds = rows.map((row) => ({
+    id_detalle: row.id_dsno_det,
+    id_crzmnto: row.trtmnto,
+    nro_plntlas: Number(row.nmro_clnes) || 0
+  }));
+
+  try {
+    const result = await addDesingsDetailsStore.RemoveDesingsDetails({
+      nIdDiseno: targetDisenoId,
+      arrIds
+    });
+
+    if (result) {
+      toast.success(`${rows.length > 1 ? "Tratamientos eliminados" : "Tratamiento eliminado"} con éxito`);
+      await refreshTreatmentsTables();
+      if (model.nTemporada) {
+        await tratamientosDisponibles();
+      }
+    } else {
+      toast.error("No se pudo eliminar el tratamiento");
+    }
+  } catch (error) {
+    console.error("Error al eliminar tratamiento:", error);
+    toast.error("Error al eliminar el tratamiento");
+  }
+};
+
+// Modal Quitar Plantas State
+const isModalQuitarOpen = ref(false);
+const isRemovingPlants = ref(false);
+const treatmentToQuitar = ref<any>(null);
+const targetQuitarTipo = ref<"F" | "I">("F");
+const cantidadPlantasAQuitar = ref<number>(1);
+
+const removeSingleTreatmentF = (row: any) => {
+  treatmentToQuitar.value = row;
+  targetQuitarTipo.value = "F";
+  cantidadPlantasAQuitar.value = Number(row.nmro_clnes) || 1;
+  isModalQuitarOpen.value = true;
+};
+
+const removeSingleTreatmentI = (row: any) => {
+  treatmentToQuitar.value = row;
+  targetQuitarTipo.value = "I";
+  cantidadPlantasAQuitar.value = Number(row.nmro_clnes) || 1;
+  isModalQuitarOpen.value = true;
+};
+
+const confirmarQuitarPlantas = async () => {
+  if (!treatmentToQuitar.value) return;
+  const cant = Number(cantidadPlantasAQuitar.value);
+  const maxCant = Number(treatmentToQuitar.value.nmro_clnes) || 1;
+
+  if (!cant || cant <= 0) {
+    toast.error("Ingrese una cantidad válida mayor a 0.");
+    return;
+  }
+  if (cant > maxCant) {
+    toast.error(`La cantidad no puede superar las ${maxCant} plantas asignadas.`);
+    return;
+  }
+
+  isRemovingPlants.value = true;
+  try {
+    await removeTreatment(targetQuitarTipo.value, [
+      {
+        id_dsno_det: treatmentToQuitar.value.id_dsno_det,
+        trtmnto: treatmentToQuitar.value.trtmnto,
+        nmro_clnes: String(cant)
+      }
+    ]);
+    isModalQuitarOpen.value = false;
+  } finally {
+    isRemovingPlants.value = false;
+  }
+};
+
+const removeSelectedTreatmentsF = async () => {
+  const selectedRows = tableDataTreatmentsExperimentsF.value.filter((row) => row.selected);
+  if (selectedRows.length === 0) {
+    toast.error("No ha seleccionado tratamientos para eliminar");
+    return;
+  }
+  await removeTreatment("F", selectedRows);
+};
+
+const removeSelectedTreatmentsI = async () => {
+  const selectedRows = tableDataTreatmentsExperimentsI.value.filter((row) => row.selected);
+  if (selectedRows.length === 0) {
+    toast.error("No ha seleccionado tratamientos para eliminar");
+    return;
+  }
+  await removeTreatment("I", selectedRows);
+};
+
 // Sub-pestañas
 const activeTab = ref("tratamientos");
 const activeTabI = ref("tratamientosI");
@@ -1591,6 +2235,8 @@ const tratamientosDisponibles = async () => {
       model.nIdDiseno = dataListIdDisenoF.value || null;
     } else if (model.cTipoEnsayo === "I") {
       model.nIdDiseno = dataListIdDisenoI.value || null;
+    } else {
+      model.nIdDiseno = activeTrialTypeTab.value === "I" ? dataListIdDisenoI.value || null : dataListIdDisenoF.value || null;
     }
 
     try {
@@ -1607,7 +2253,7 @@ const tratamientosDisponibles = async () => {
           madre: item.vrdad_mdre || "—",
           padre: item.vrdad_pdre1 || "—",
           vivero: item.vivero || "—",
-          pedigree: item.pdgree || `${item.vrdad_mdre || ''} x ${item.vrdad_pdre1 || ''}`,
+          pedigree: item.pdgree || `${item.vrdad_mdre || ""} x ${item.vrdad_pdre1 || ""}`,
           origen: item.orgen || "—",
           plantulasTotales: item.plntlas_ttles || 0,
           grupoMadre: item.grpo_crzmnto_mdre || "—",
@@ -1654,7 +2300,7 @@ const addSelected = async () => {
 const addTratamientosTemporada = async (arrayIds: Array<{ id_crzmnto: string; plntlas_ttles: number }>, testigo: string) => {
   try {
     const { nTipoParcela, nTotalPlantas } = model;
-    
+
     if (arrayIds.length === 0) {
       toast.error("Debe marcar la casilla de al menos un tratamiento.");
       return;
@@ -1668,9 +2314,7 @@ const addTratamientosTemporada = async (arrayIds: Array<{ id_crzmnto: string; pl
       return;
     }
 
-    const effectiveType = testigo === "No"
-      ? (model.cTipoEnsayo || activeTrialTypeTab.value || "F")
-      : (activeTrialTypeTab.value || model.cTipoEnsayo || "F");
+    const effectiveType = testigo === "No" ? model.cTipoEnsayo || activeTrialTypeTab.value || "F" : activeTrialTypeTab.value || model.cTipoEnsayo || "F";
 
     let targetDisenoId = effectiveType === "F" ? dataListIdDisenoF.value : dataListIdDisenoI.value;
 
@@ -1701,7 +2345,11 @@ const addTratamientosTemporada = async (arrayIds: Array<{ id_crzmnto: string; pl
     if (result) {
       toast.success("Tratamientos agregados con éxito al experimento");
       closeModal();
+      // Refrescar las tablas de tratamientos y la lista de disponibles
       await refreshTreatmentsTables();
+      if (model.nTemporada) {
+        await tratamientosDisponibles();
+      }
     }
   } catch (error) {
     console.error("Error al guardar tratamiento:", error);
@@ -1711,22 +2359,20 @@ const addTratamientosTemporada = async (arrayIds: Array<{ id_crzmnto: string; pl
 
 // Limpiar campos
 const limpiarCampos = () => {
-  (["nPrograma", "nArea", "nProyecto", "nSerie", "nEstado"] as Array<keyof typeof model>).forEach((key) => {
-    model[key] = null;
-  });
+  limpiarFormularioCompleto();
 };
 
 // Modal Testigos (Variedades Testigo)
 const isModalTestigosOpen = ref(false);
-const currentTestigoType = ref<'Si' | 'Movil'>('Si');
-const searchTestigosText = ref('');
+const currentTestigoType = ref<"Si" | "Movil">("Si");
+const searchTestigosText = ref("");
 const listVarietiesTestigos = ref<Array<{ tratamiento: string; name: string; selected: boolean }>>([]);
 
-const openModalTestigos = async (tipo: 'Si' | 'Movil') => {
+const openModalTestigos = async (tipo: "Si" | "Movil") => {
   currentTestigoType.value = tipo;
   isModalTestigosOpen.value = true;
-  searchTestigosText.value = '';
-  await fetchVarietiesTestigos('');
+  searchTestigosText.value = "";
+  await fetchVarietiesTestigos("");
 };
 
 const onSearchTestigosInput = async () => {
@@ -1737,13 +2383,13 @@ const fetchVarietiesTestigos = async (search: string) => {
   try {
     const effectiveType = activeTrialTypeTab.value || model.cTipoEnsayo || "F";
     const targetDisenoId = effectiveType === "F" ? dataListIdDisenoF.value : dataListIdDisenoI.value;
-    const tipoReg = currentTestigoType.value === 'Si' ? 'tf' : 'tm';
-    const searchQuery = search.trim() !== '' ? search.trim() : 'ALL';
+    const tipoReg = currentTestigoType.value === "Si" ? "tf" : "tm";
+    const searchQuery = search.trim() !== "" ? search.trim() : "ALL";
     const res: any = await api.get(`${urls.API_URL}getRegistros/variedad/${tipoReg}/${encodeURIComponent(searchQuery)}/${targetDisenoId || 0}`, {}, true);
     const rawList = res?.data?.registros || res?.registros || [];
     listVarietiesTestigos.value = rawList.map((item: any) => ({
-      tratamiento: item.tratamiento || item.nm_vrdad || '',
-      name: item.name || item.pdgree || 'VARIEDAD TESTIGO',
+      tratamiento: item.tratamiento || item.nm_vrdad || "",
+      name: item.name || item.pdgree || "VARIEDAD TESTIGO",
       selected: false
     }));
   } catch (err) {
@@ -1769,13 +2415,40 @@ const addSelectedTestigos = async () => {
   await refreshTreatmentsTables();
 };
 
-const actualizarDiseno = async (tipo: 'F' | 'I') => {
+// Solicitar confirmación con advertencia antes de actualizar
+const actualizarDiseno = (tipo: "F" | "I") => {
+  const isFamilias = tipo === "F";
+  const nIdDiseno = isFamilias ? dataListIdDisenoF.value : dataListIdDisenoI.value;
+  const rawDisenoExp = isFamilias ? model.nDisenoExpF : model.nDisenoExpI;
+  let nDisenoExp: any = rawDisenoExp;
+  if (typeof rawDisenoExp === "object" && rawDisenoExp !== null) {
+    nDisenoExp = (rawDisenoExp as any).id || (rawDisenoExp as any).value;
+  }
+
+  if (!nIdDiseno) {
+    toast.error(`No existe diseño para ${isFamilias ? "Familias" : "Individual"}. Verifique que el experimento esté creado en el Paso 1.`);
+    return;
+  }
+
+  if (!nDisenoExp) {
+    toast.error("Por favor seleccione el 'Diseño Experimental'.");
+    return;
+  }
+
+  tipoToActualizar.value = tipo;
+  isConfirmModalOpen.value = true;
+};
+
+// Ejecución tras confirmar la advertencia en el modal
+const ejecutarActualizarDiseno = async () => {
+  const tipo = tipoToActualizar.value;
+  isUpdatingDesign.value = true;
   try {
-    const isFamilias = tipo === 'F';
+    const isFamilias = tipo === "F";
     const nIdDiseno = isFamilias ? dataListIdDisenoF.value : dataListIdDisenoI.value;
     const rawDisenoExp = isFamilias ? model.nDisenoExpF : model.nDisenoExpI;
     let nDisenoExp: any = rawDisenoExp;
-    if (typeof rawDisenoExp === 'object' && rawDisenoExp !== null) {
+    if (typeof rawDisenoExp === "object" && rawDisenoExp !== null) {
       nDisenoExp = (rawDisenoExp as any).id || (rawDisenoExp as any).value;
     }
     const nLocalidades = isFamilias ? model.nLocalidadesF : model.nLocalidadesI;
@@ -1784,16 +2457,6 @@ const actualizarDiseno = async (tipo: 'F' | 'I') => {
     const nTestigos = isFamilias ? model.nTestigosF : model.nTestigosI;
     const cDescripcion = isFamilias ? model.cDescripcionF : model.cDescripcionI;
 
-    if (!nIdDiseno) {
-      toast.error(`No existe diseño para ${isFamilias ? 'Familias' : 'Individual'}. Verifique que el experimento esté creado en el Paso 1.`);
-      return;
-    }
-
-    if (!nDisenoExp) {
-      toast.error("Por favor seleccione el 'Diseño Experimental'.");
-      return;
-    }
-
     const payload = {
       nIdDiseno,
       nDisenoExp,
@@ -1801,13 +2464,30 @@ const actualizarDiseno = async (tipo: 'F' | 'I') => {
       nRepeticiones: Number(nRepeticiones) || 1,
       nTratamientos: Number(nTratamientos) || 0,
       nTestigos: Number(nTestigos) || 0,
-      cDescripcion: cDescripcion || ''
+      cDescripcion: cDescripcion || ""
     };
 
     const res: any = await api.post(`${urls.API_URL}grabarDiseno`, payload, true);
     const data = res?.data || res;
     if (data && (data.success || data.actualizado || res?.status === 200)) {
-      toast.success(data?.message || `Diseño ${isFamilias ? 'Familias' : 'Individual'} actualizado correctamente.`);
+      try {
+        const genRes: any = await api.post(`${urls.API_URL}generateDesign/${nIdDiseno}`, {}, true);
+        const genData = genRes?.data || genRes;
+        if (genData && genData.success) {
+          toast.success(`Diseño ${isFamilias ? "Familias" : "Individual"} y parcelas generadas con éxito para Libro de Campo.`);
+        } else {
+          toast.success(data?.message || `Diseño ${isFamilias ? "Familias" : "Individual"} actualizado correctamente.`);
+        }
+      } catch (genErr: any) {
+        console.warn("Generación de parcelas warning:", genErr);
+        const genMsg = genErr?.response?.data?.message || genErr?.message || "";
+        if (genMsg) {
+          toast.warning(genMsg);
+        } else {
+          toast.success(data?.message || `Diseño ${isFamilias ? "Familias" : "Individual"} actualizado correctamente.`);
+        }
+      }
+      isConfirmModalOpen.value = false;
       await buscarExperimento();
     } else {
       toast.error(data?.message || "Error al actualizar el diseño.");
@@ -1816,6 +2496,8 @@ const actualizarDiseno = async (tipo: 'F' | 'I') => {
     console.error("Error al actualizar diseño:", error);
     const msg = error?.response?.data?.message || error?.message || "Ocurrió un error al actualizar el diseño.";
     toast.error(msg);
+  } finally {
+    isUpdatingDesign.value = false;
   }
 };
 
@@ -1823,22 +2505,31 @@ watch(
   () => experimentsStore.experimentsFilter,
   (filter) => {
     if (filter && filter.experimento && filter.experimento.length > 0) {
-      const expF = filter.experimento.find((e: any) => e.tpo_ensyo === 'F') || filter.experimento[0];
-      const expI = filter.experimento.find((e: any) => e.tpo_ensyo === 'I') || filter.experimento[1];
+      const expF = filter.experimento.find((e: any) => e.tpo_ensyo === "F") || filter.experimento[0];
+      const expI = filter.experimento.find((e: any) => e.tpo_ensyo === "I") || filter.experimento[1];
 
       if (expF) {
         model.nDisenoExpF = expF.id_dsno_exprmntal ? String(expF.id_dsno_exprmntal) : model.nDisenoExpF;
         model.nLocalidadesF = expF.lclddes ?? model.nLocalidadesF ?? 1;
         model.nRepeticionesF = expF.rptcnes ?? model.nRepeticionesF ?? 1;
-        model.cDescripcionF = expF.dscrpcion ?? model.cDescripcionF ?? '';
+        model.cDescripcionF = expF.dscrpcion ?? model.cDescripcionF ?? "";
       }
 
       if (expI) {
         model.nDisenoExpI = expI.id_dsno_exprmntal ? String(expI.id_dsno_exprmntal) : model.nDisenoExpI;
         model.nLocalidadesI = expI.lclddes ?? model.nLocalidadesI ?? 1;
         model.nRepeticionesI = expI.rptcnes ?? model.nRepeticionesI ?? 1;
-        model.cDescripcionI = expI.dscrpcion ?? model.cDescripcionI ?? '';
+        model.cDescripcionI = expI.dscrpcion ?? model.cDescripcionI ?? "";
       }
+    } else {
+      model.nDisenoExpF = null;
+      model.nLocalidadesF = 0;
+      model.nRepeticionesF = 0;
+      model.cDescripcionF = null;
+      model.nDisenoExpI = null;
+      model.nLocalidadesI = 0;
+      model.nRepeticionesI = 0;
+      model.cDescripcionI = null;
     }
   },
   { immediate: true, deep: true }
