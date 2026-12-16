@@ -6,7 +6,7 @@ use Illuminate\Http\Request;
 
 use App\Models\DisenoEncabezado;
 use App\Models\DisenoDetalle;
-use App\Models\Crossing as Cruzamiento;
+use App\Models\Cruzamiento;
 use App\Models\Proyecto;
 use App\Models\Area;
 use App\Models\ConfCampo;
@@ -452,6 +452,11 @@ class ExperimentosController extends Controller
                     $query->where(DB::raw('(COALESCE(cruzamientos.plntlas_ttles, 0) - COALESCE(cruzamientos.plntlas_dscrtdas, 0))'), '>=', $min_plantulas)
                         ->where(DB::raw('(COALESCE(cruzamientos.plntlas_ttles, 0) - COALESCE(cruzamientos.plntlas_dscrtdas, 0))'), '>=', $plantulas_ttles);
                 })
+                ->whereNotIn(DB::raw('CAST(cruzamientos.id_crzmnto AS varchar)'), function ($subQuery) use ($id_dsno_enc) {
+                    $subQuery->select('trtmnto')
+                        ->from('diseno_det')
+                        ->where('id_dsno_enc', $id_dsno_enc);
+                })
                 ->distinct()
                 ->orderBy('cruzamientos.pdgree')
                 ->get();
@@ -474,49 +479,52 @@ class ExperimentosController extends Controller
     public function addDisenoDetalle($id_dsno_enc, $cTestigo, $nTipoParcela, $nTotalPlantas, $arrIds)
     {
         try {
-            $plntlas_ttles = (int)($nTotalPlantas ?? 0);
-            $idTratamiento = (string)$arrIds;
 
-            // Verificar si ya existe este tratamiento en el diseño actual con el mismo estado de testigo
-            $existingDetalle = DisenoDetalle::where([
-                ['id_dsno_enc', $id_dsno_enc],
-                ['trtmnto', $idTratamiento],
-                ['tstgo', $cTestigo],
-            ])->first();
+            // Verificar que el número total de plantas no sea nulo ni vacío
+            $plntlas_ttles = $nTotalPlantas ?? 0;
 
-            if ($existingDetalle) {
-                // Sumar al registro existente
-                $existingDetalle->nmro_clnes = (int)($existingDetalle->nmro_clnes ?? 0) + $plntlas_ttles;
-                if ($nTipoParcela) {
-                    $existingDetalle->tpo_prcla = $nTipoParcela;
-                }
-                $existingDetalle->save();
-                $targetDetalle = $existingDetalle;
+            // Obtener el valor máximo de 'entrda' para el diseño actual
+            $maxEntrada = DisenoDetalle::select(DB::raw('MAX(entrda) as maxentrada'))
+                ->where('id_dsno_enc', $id_dsno_enc)
+                ->first()->maxentrada;
+
+            // Si no existe ninguna entrada, iniciar en 1
+            if (!$maxEntrada) {
+                $maxEntrada = 1;
             } else {
-                // Obtener el valor máximo de 'entrda' para el diseño actual
-                $maxEntrada = DisenoDetalle::where('id_dsno_enc', $id_dsno_enc)->max('entrda');
-                $maxEntrada = $maxEntrada ? ($maxEntrada + 1) : 1;
-
-                // Crear un nuevo detalle de diseño
-                $newDisenoDetalle = new DisenoDetalle();
-                $newDisenoDetalle->id_dsno_enc = $id_dsno_enc;
-                $newDisenoDetalle->entrda = $maxEntrada;
-                $newDisenoDetalle->trtmnto = $idTratamiento;
-                $newDisenoDetalle->nmro_clnes = $plntlas_ttles;
-                $newDisenoDetalle->tstgo = $cTestigo;
-                $newDisenoDetalle->tpo_prcla = $nTipoParcela;
-                $newDisenoDetalle->save();
-                $targetDetalle = $newDisenoDetalle;
+                $maxEntrada++;
             }
 
-            // Actualizar las entradas del experimento
-            $experimento = $this->updateEntradasExperimento($id_dsno_enc);
+            // Crear un nuevo detalle de diseño
+            $newDisenoDetalle = new DisenoDetalle();
+            $newDisenoDetalle->id_dsno_enc = $id_dsno_enc;
+            $newDisenoDetalle->entrda = $maxEntrada;
+            $newDisenoDetalle->trtmnto = $arrIds;
+            $newDisenoDetalle->nmro_clnes = $plntlas_ttles;
+            $newDisenoDetalle->tstgo = $cTestigo;
+            $newDisenoDetalle->tpo_prcla = $nTipoParcela;
+            $newDisenoDetalle->save();
 
-            // Preparar la respuesta con el detalle de diseño
+            // Contar las entradas y testigos
+            $entradas = DisenoDetalle::where([['id_dsno_enc', $id_dsno_enc], ['tstgo', 'No']])->count();
+            $testigos = DisenoDetalle::where([['id_dsno_enc', $id_dsno_enc], ['tstgo', 'Si']])->count();
+            $testigos_moviles = DisenoDetalle::where([['id_dsno_enc', $id_dsno_enc], ['tstgo', 'Movil']])->count();
+            $parcela_ppal = DisenoDetalle::where([['id_dsno_enc', $id_dsno_enc], ['tstgo', 'No'], ['tpo_prcla', 'pp']])->count();
+            $sub_parcela = DisenoDetalle::where([['id_dsno_enc', $id_dsno_enc], ['tstgo', 'No'], ['tpo_prcla', 'sp']])->count();
+
+            // Actualizar el encabezado de diseño con los nuevos valores
+            $disenoEnc = DisenoEncabezado::find($id_dsno_enc);
+            $disenoEnc->entrdas = $entradas;
+            $disenoEnc->tstgos = $testigos;
+            $disenoEnc->tstgos_mvil = $testigos_moviles;
+            $disenoEnc->prcla_prncpal = $parcela_ppal;
+            $disenoEnc->sub_prclas = $sub_parcela;
+            $disenoEnc->save();
+
+            // Preparar la respuesta con el nuevo detalle de diseño
             return response()->json([
                 'success' => true,
-                'newDisenoDetalle' => $targetDetalle,
-                'experimento' => $experimento,
+                'newDisenoDetalle' => $newDisenoDetalle,
             ], 200);
         } catch (\Exception $e) {
             // Manejo de errores
@@ -530,6 +538,7 @@ class ExperimentosController extends Controller
 
     public function addDisenosDetalles(Request $request, $id_dsno_enc = null, $nTipoParcela = null, $cTestigo = null, $nTotalPlantas = null, $arrIds = null)
     {
+
         try {
             $id_dsno_enc = $request->input('nIdDiseno', $request->input('id_dsno_enc', $id_dsno_enc));
             $nTipoParcela = $request->input('nTipoParcela', $nTipoParcela);
@@ -537,73 +546,59 @@ class ExperimentosController extends Controller
             $nTotalPlantas = $request->input('nTotalPlantas', $nTotalPlantas);
             $arrIds = $request->input('arrayIds', $request->input('arrIds', $arrIds));
 
+
             // Verificar si se van a usar todas las plantas
             $allPlantulas = false;
             if (($nTotalPlantas == NULL) || ($nTotalPlantas == '')) {
                 $allPlantulas = true;
             } else {
-                $plntlas_ttles = (int)$nTotalPlantas;
+                $plntlas_ttles = $nTotalPlantas;
             }
 
             // Obtener el valor máximo de 'entrda' para el diseño actual
-            $maxEntrada = DisenoDetalle::where('id_dsno_enc', $id_dsno_enc)->max('entrda');
-            $maxEntrada = $maxEntrada ? ($maxEntrada + 1) : 1;
+            $maxEntrada = DisenoDetalle::select(DB::raw('MAX(entrda) as maxentrada'))
+                ->where('id_dsno_enc', $id_dsno_enc)
+                ->first()->maxentrada;
+
+            // Si no existe ninguna entrada, iniciar en 1
+            if (!$maxEntrada) {
+                $maxEntrada = 1;
+            } else {
+                $maxEntrada++;
+            }
 
             $idDetalCreados = array();
 
             // Procesar cada tratamiento del array
             foreach ($arrIds as $key => $value) {
-                $idTratamiento = (string)$value['id_crzmnto'];
-                $plantulasAsignar = $allPlantulas ? (int)($value['plntlas_ttles'] ?? 0) : $plntlas_ttles;
-
                 if ($cTestigo == 'No') {
-                    // Actualizar la cantidad de plantas en el tratamiento (cruzamiento)
+                    // Actualizar la cantidad de plantas en el tratamiento
                     $tratamiento = Cruzamiento::find($value['id_crzmnto']);
-                    if ($tratamiento) {
-                        $tratamiento->plntlas_ttles = max(0, $tratamiento->plntlas_ttles - $plantulasAsignar);
-                        $saveTratamiento = $tratamiento->save();
-                    } else {
-                        $saveTratamiento = false;
-                    }
+                    $tratamiento->plntlas_ttles = $tratamiento->plntlas_ttles - ($allPlantulas ? $value['plntlas_ttles'] : $plntlas_ttles);
+                    $saveTratamiento = $tratamiento->save();
                 } else {
                     $saveTratamiento = true;
                 }
 
                 if ($saveTratamiento) {
-                    // Verificar si ya existe este tratamiento en el diseño actual con el mismo estado de testigo
-                    $existingDetalle = DisenoDetalle::where([
-                        ['id_dsno_enc', $id_dsno_enc],
-                        ['trtmnto', $idTratamiento],
-                        ['tstgo', $cTestigo],
-                    ])->first();
+                    // Crear un nuevo detalle de diseño
+                    $newDisenoDetalle = new DisenoDetalle();
+                    $newDisenoDetalle->id_dsno_enc = $id_dsno_enc;
+                    $newDisenoDetalle->entrda = $maxEntrada;
+                    $newDisenoDetalle->trtmnto = $value['id_crzmnto'];
+                    $newDisenoDetalle->nmro_clnes = $allPlantulas ? $value['plntlas_ttles'] : $plntlas_ttles;
+                    $newDisenoDetalle->tstgo = $cTestigo;
+                    $newDisenoDetalle->tpo_prcla = $nTipoParcela;
+                    $idDetalCreados[] = $newDisenoDetalle->save();
 
-                    if ($existingDetalle) {
-                        // Sumar las plantas a la entrada existente
-                        $existingDetalle->nmro_clnes = (int)($existingDetalle->nmro_clnes ?? 0) + $plantulasAsignar;
-                        if ($nTipoParcela) {
-                            $existingDetalle->tpo_prcla = $nTipoParcela;
-                        }
-                        $idDetalCreados[] = $existingDetalle->save();
-                    } else {
-                        // Crear un nuevo detalle de diseño (nueva entrada)
-                        $newDisenoDetalle = new DisenoDetalle();
-                        $newDisenoDetalle->id_dsno_enc = $id_dsno_enc;
-                        $newDisenoDetalle->entrda = $maxEntrada;
-                        $newDisenoDetalle->trtmnto = $idTratamiento;
-                        $newDisenoDetalle->nmro_clnes = $plantulasAsignar;
-                        $newDisenoDetalle->tstgo = $cTestigo;
-                        $newDisenoDetalle->tpo_prcla = $nTipoParcela;
-                        $idDetalCreados[] = $newDisenoDetalle->save();
-
-                        $maxEntrada++;
-                    }
+                    $maxEntrada++;
                 }
             }
 
             // Actualizar las entradas del experimento
             $experimento = $this->updateEntradasExperimento($id_dsno_enc);
 
-            // Preparar la respuesta con los detalles creados o actualizados
+            // Preparar la respuesta con los detalles creados
             return response()->json([
                 'success' => true,
                 'idDetalCreados' => $idDetalCreados,
@@ -619,24 +614,34 @@ class ExperimentosController extends Controller
         }
     }
 
-   public function updateEntradasExperimento($id_dsno_enc)
+    public function updateEntradasExperimento($id_dsno_enc)
     {
-        
-        $entradas = DisenoDetalle::where([['id_dsno_enc', $id_dsno_enc], ['tstgo', 'No']])->count();
-        $testigos = DisenoDetalle::where([['id_dsno_enc', $id_dsno_enc], ['tstgo', 'Si']])->count();
-        $testigos_moviles = DisenoDetalle::where([['id_dsno_enc', $id_dsno_enc], ['tstgo', 'Movil']])->count();
-        $parcela_ppal = DisenoDetalle::where([['id_dsno_enc', $id_dsno_enc], ['tstgo', 'No'], ['tpo_prcla', 'pp']])->count();
-        $sub_parcela = DisenoDetalle::where([['id_dsno_enc', $id_dsno_enc], ['tstgo', 'No'], ['tpo_prcla', 'sp']])->count();
+        try {
+            // Contar las entradas y testigos
+            $entradas = DisenoDetalle::where([['id_dsno_enc', $id_dsno_enc], ['tstgo', 'No']])->count();
+            $testigos = DisenoDetalle::where([['id_dsno_enc', $id_dsno_enc], ['tstgo', 'Si']])->count();
+            $testigos_moviles = DisenoDetalle::where([['id_dsno_enc', $id_dsno_enc], ['tstgo', 'Movil']])->count();
+            $parcela_ppal = DisenoDetalle::where([['id_dsno_enc', $id_dsno_enc], ['tstgo', 'No'], ['tpo_prcla', 'pp']])->count();
+            $sub_parcela = DisenoDetalle::where([['id_dsno_enc', $id_dsno_enc], ['tstgo', 'No'], ['tpo_prcla', 'sp']])->count();
 
-        $disenoEnc = DisenoEncabezado::findOrFail($id_dsno_enc);
-        $disenoEnc->entrdas = $entradas;
-        $disenoEnc->tstgos = $testigos;
-        $disenoEnc->tstgos_mvil = $testigos_moviles;
-        $disenoEnc->prcla_prncpal = $parcela_ppal;
-        $disenoEnc->sub_prclas = $sub_parcela;
-        $disenoEnc->save();
+            // Actualizar el encabezado de diseño con los nuevos valores
+            $disenoEnc = DisenoEncabezado::find($id_dsno_enc);
+            $disenoEnc->entrdas = $entradas;
+            $disenoEnc->tstgos = $testigos;
+            $disenoEnc->tstgos_mvil = $testigos_moviles;
+            $disenoEnc->prcla_prncpal = $parcela_ppal;
+            $disenoEnc->sub_prclas = $sub_parcela;
+            $disenoEnc->save();
 
-        return $disenoEnc;
+            return $disenoEnc;
+        } catch (\Exception $e) {
+            // Manejo de errores
+            return response()->json([
+                'success' => false,
+                'message' => 'Error al actualizar las entradas del experimento.',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
     }
 
     public function getTreatmentsExperiments($id_dsno_enc_f, $id_dsno_enc_i)
@@ -648,8 +653,7 @@ class ExperimentosController extends Controller
                 'diseno_det.id_dsno_det',
                 'diseno_det.id_dsno_enc',
                 'diseno_det.trtmnto',
-                'cruzamientos.nm_fmlias', // Familia
-                'cruzamientos.no_crzmnto',
+                'cruzamientos.no_crzmnto', // Familia
                 'cruzamientos.pdgree', // Pedegree
                 'cruzamientos.orgen', // Origen
                 'cruzamientos.vrdad_mdre',
@@ -663,7 +667,6 @@ class ExperimentosController extends Controller
                     ['tstgo', 'No'],
                     ['tpo_prcla', 'pp']
                 ])
-                ->orderBy('diseno_det.id_dsno_det', 'desc')
                 ->get();
 
             $tratamientoI = DisenoDetalle::select(
@@ -671,7 +674,6 @@ class ExperimentosController extends Controller
                 'diseno_det.id_dsno_enc',
                 'diseno_det.trtmnto',
                 'cruzamientos.no_crzmnto', // Familia
-                'cruzamientos.nm_fmlias',
                 'cruzamientos.pdgree', // Pedegree
                 'cruzamientos.orgen', // Origen
                 'cruzamientos.vrdad_mdre',
@@ -685,7 +687,6 @@ class ExperimentosController extends Controller
                     ['tstgo', 'No'],
                     ['tpo_prcla', 'pp']
                 ])
-                ->orderBy('diseno_det.id_dsno_det', 'desc')
                 ->get();
 
             // Obtener los testigos fijos y móviles para ambos experimentos
@@ -861,39 +862,25 @@ class ExperimentosController extends Controller
 
                 // Verificar si el detalle existe
                 if ($detalleExperimento) {
-                    $plantasActuales = (int)($detalleExperimento->nmro_clnes ?? 0);
-                    $plantasAQuitar = isset($value['nro_plntlas']) && (int)$value['nro_plntlas'] > 0
-                        ? (int)$value['nro_plntlas']
-                        : $plantasActuales;
-
-                    // Asegurar que no se quite más de lo que tiene asignado
-                    $plantasAQuitar = min($plantasAQuitar, $plantasActuales);
-
-                    // Si no es un testigo, restaurar inventario
+                    // Si no es un testigo
                     if ($detalleExperimento->tstgo == 'No') {
+                        // Buscar el tratamiento y actualizar la cantidad de plantas
                         $tratamiento = Cruzamiento::find($value['id_crzmnto']);
                         if ($tratamiento) {
-                            $tratamiento->plntlas_ttles += $plantasAQuitar;
+                            $tratamiento->plntlas_ttles += $value['nro_plntlas'];
                             $saveTratamiento = $tratamiento->save();
-                        } else {
-                            $saveTratamiento = true;
                         }
                     } else {
                         $saveTratamiento = true; // Si es un testigo, no actualizamos el tratamiento
                     }
 
-                    // Si el tratamiento se guardó correctamente, proceder con la eliminación o resta
+                    // Si el tratamiento se guardó correctamente, proceder con la eliminación
                     if ($saveTratamiento) {
-                        if ($plantasAQuitar >= $plantasActuales) {
-                            $detalleEliminado = $detalleExperimento->delete();
-                        } else {
-                            $detalleExperimento->nmro_clnes = $plantasActuales - $plantasAQuitar;
-                            $detalleEliminado = $detalleExperimento->save();
-                        }
+                        $detalleEliminado = $detalleExperimento->delete();
                     }
                 }
 
-                // Registrar si se eliminó o actualizó el detalle
+                // Registrar si se eliminó el detalle
                 $detallesEliminado[$key]['deleted'] = $detalleEliminado;
             }
 
@@ -925,32 +912,7 @@ class ExperimentosController extends Controller
         }
     }
 
-    /**
-     * Eliminar detalles de diseño (tratamientos/testigos) recibiendo JSON body.
-     * Espera: { nIdDiseno: int, arrIds: [{ id_detalle: int, id_crzmnto: string, nro_plntlas: int }] }
-     */
-    public function removeDesingsDetails(Request $request)
-    {
-        try {
-            $id_dsno_enc = $request->input('nIdDiseno');
-            $arrIds = $request->input('arrIds', []);
 
-            if (!$id_dsno_enc || empty($arrIds)) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Debe enviar nIdDiseno y arrIds.',
-                ], 400);
-            }
-
-            return $this->removeDetalle($id_dsno_enc, $arrIds);
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Error al eliminar los detalles.',
-                'error' => $e->getMessage(),
-            ], 500);
-        }
-    }
 
     public function getRegistros($tipo, $tipo_registro, $search, $id_dsno_enc)
     {
@@ -1265,53 +1227,6 @@ class ExperimentosController extends Controller
             DB::beginTransaction();
             $this->iniciarParcela();
 
-            // Si ya existen registros previos para este experimento, verificar si hay evaluaciones con datos registrados
-            $hasEvaluations = DB::connection('sivar')->table('datos_campo')
-                ->where('id_dsno_enc', $id_dsno_enc)
-                ->whereNotNull('vlor')
-                ->where('vlor', '!=', '')
-                ->exists();
-
-            if ($hasEvaluations) {
-                DB::rollBack();
-                return response()->json([
-                    'success' => false,
-                    'message' => 'No se puede regenerar el diseño porque ya existen evaluaciones registradas en el Libro de Campo.',
-                    'errorSaving' => 'EvaluacionesExistentes'
-                ], 422);
-            }
-
-            // Respaldar variables de evaluación previamente configuradas en datos_campo
-            $existingCampos = DB::connection('sivar')->table('datos_campo')
-                ->where('id_dsno_enc', $id_dsno_enc)
-                ->pluck('nmro_cmpo')
-                ->unique()
-                ->toArray();
-
-            // Si este diseño específico no tenía campos registrados aún, intentar heredar los del diseño hermano del mismo experimento
-            if (empty($existingCampos)) {
-                $encabezadoActual = DB::connection('sivar')->table('diseno_enc')
-                    ->where('id_dsno_enc', $id_dsno_enc)
-                    ->first();
-                if ($encabezadoActual) {
-                    $existingCampos = DB::connection('sivar')->table('datos_campo as dc')
-                        ->join('diseno_enc as de', 'dc.id_dsno_enc', '=', 'de.id_dsno_enc')
-                        ->where([
-                            ['de.id_pr', '=', $encabezadoActual->id_pr],
-                            ['de.srie', '=', $encabezadoActual->srie],
-                            ['de.estdo', '=', $encabezadoActual->estdo]
-                        ])
-                        ->pluck('dc.nmro_cmpo')
-                        ->unique()
-                        ->toArray();
-                }
-            }
-
-            // Limpiar datos generados previamente en orden para respetar claves foráneas y evitar violaciones de clave única
-            DB::connection('sivar')->table('datos_campo')->where('id_dsno_enc', $id_dsno_enc)->delete();
-            DB::connection('sivar')->table('dissalida_det')->where('id_dsno_enc', $id_dsno_enc)->delete();
-            DB::connection('sivar')->table('libro_det')->where('id_dsno_enc', $id_dsno_enc)->delete();
-
             switch ($disenio) {
                 case "bloques_completamente_azar":
                     $ejecucion = $this->bloquesCompletamenteAzar($id_dsno_enc, $localidades, $repeticiones);
@@ -1414,31 +1329,7 @@ class ExperimentosController extends Controller
             }
 
             if ($ejecucion['saved']) {
-                // Si había variables asociadas al libro de campo, restablecerlas para las nuevas parcelas generadas
-                if (!empty($existingCampos)) {
-                    $nuevasSalidas = DB::connection('sivar')->table('dissalida_det')
-                        ->select('id_dissalida_det', 'id_dsno_enc')
-                        ->where('id_dsno_enc', $id_dsno_enc)
-                        ->get();
-
-                    $batch = [];
-                    foreach ($nuevasSalidas as $ns) {
-                        foreach ($existingCampos as $nc) {
-                            $batch[] = [
-                                'id_dissalida_det' => $ns->id_dissalida_det,
-                                'id_dsno_enc' => $ns->id_dsno_enc,
-                                'nmro_cmpo' => $nc
-                            ];
-                            if (count($batch) >= 500) {
-                                DB::connection('sivar')->table('datos_campo')->insert($batch);
-                                $batch = [];
-                            }
-                        }
-                    }
-                    if (!empty($batch)) {
-                        DB::connection('sivar')->table('datos_campo')->insert($batch);
-                    }
-                }
+                DB::commit();
 
                 // Actualizar el diseño
                 $disenoEnc = DisenoEncabezado::find($id_dsno_enc);
@@ -1446,8 +1337,6 @@ class ExperimentosController extends Controller
                     $disenoEnc->exste_dsno = 'Si';
                     $disenoEnc->save();
                 }
-
-                DB::commit();
 
                 $responseArray = [
                     'success' => true,
@@ -1478,11 +1367,7 @@ class ExperimentosController extends Controller
 
     public function iniciarParcela()
     {
-        try {
-            DB::connection('sivar')->statement("SELECT setval('incremental', 1)");
-        } catch (\Throwable $e) {
-           \Log::error("Error al reiniciar la secuencia incremental: " . $e->getMessage());
-        }
+        DB::connection('sivar')->select(DB::raw("SELECT setval('incremental', 1)"));
     }
 
     public function guardarRegistros($table, $modelo, $registros)
@@ -1522,7 +1407,7 @@ class ExperimentosController extends Controller
         $message = '';
         $models = array();
 
-        $client = new Client(['base_uri' => config('services.sivardb.base_uri')]);
+        $client = new Client(['base_uri' => 'http://192.168.153.119']);
         $request = $client->request('GET', '/rwebService.php', ['query' => $parametros]);
         $status = $request->getStatusCode();
 
@@ -1780,96 +1665,79 @@ class ExperimentosController extends Controller
         return $this->guardarRegistros('dissalida_det', 'diseño', $infoentrada);
     }
 
-    public function getMapaParcelas($id_dsno_enc)
+    public function bloquesCompletamenteAzar2($id_dsno_enc, $lcldad, $repeticiones)
     {
-        try {
-            $disenoEnc = DB::connection('sivar')->table('diseno_enc as d')
-                ->leftJoin('remote_pg_sipro as p', 'd.id_pr', '=', 'p.id_prycto')
-                ->select('d.*', 'p.nm_prycto')
-                ->where('d.id_dsno_enc', $id_dsno_enc)
-                ->first();
-
-            if (!$disenoEnc) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Encabezado de experimento no encontrado.'
-                ], 404);
-            }
-
-            $parcelas = DB::connection('sivar')->table('dissalida_det')
+        $bloques = array();
+        for ($repeticion = 1; $repeticion <= $repeticiones; $repeticion++) {
+            $bloque = DB::connection('sivar')->table('diseno_det')
+                ->select('nmro_clnes')
+                // ->select(DB::raw("$id_dsno_enc as id_dsno_enc, $lcldad as lcldad, $i as rptcion, $i as block"), 'entrda', 'trtmnto', 'tstgo', 'nmro_clnes')
                 ->where('id_dsno_enc', $id_dsno_enc)
-                ->orderBy('lcldad', 'asc')
-                ->orderBy('rptcion', 'asc')
-                ->orderBy('block', 'asc')
-                ->orderBy('prcla', 'asc')
+                ->where(function ($q) {
+                    $q->where('tstgo', '=', 'No')
+                        ->orWhere('tstgo', '=', 'Si');
+                })
+                ->inRandomOrder()
                 ->get();
 
-            $totalParcelas = count($parcelas);
-            $totalTratamientos = $parcelas->where('tstgo', 'No')->count();
-            $totalTestigos = $parcelas->where('tstgo', '!=', 'No')->count();
+            foreach ($bloque as $registro) {
+                $saveSalida = DB::connection('sivar')->table('dissalida_det')
+                    ->insert([
+                        'id_dsno_enc' => $registro->id_dsno_enc,
+                        'lcldad' => $registro->lcldad,
+                        'rptcion' => $registro->rptcion,
+                        'block' => $registro->block,
+                        'entrda' => $registro->entrda,
+                        'trtmnto' => $registro->trtmnto,
+                        'tstgo' => $registro->tstgo,
+                        'nmro_clnes' => $registro->nmro_clnes,
+                    ]);
 
-            return response()->json([
-                'success' => true,
-                'experimento' => $disenoEnc,
-                'parcelas' => $parcelas,
-                'stats' => [
-                    'totalParcelas' => $totalParcelas,
-                    'totalTratamientos' => $totalTratamientos,
-                    'totalTestigos' => $totalTestigos,
-                    'localidades' => $disenoEnc->lclddes ?? 1,
-                    'repeticiones' => $disenoEnc->rptcnes ?? 1
-                ]
-            ], 200);
-        } catch (\Throwable $th) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Error al obtener el mapa de parcelas.',
-                'error' => $th->getMessage()
-            ], 500);
+                if (!$saveSalida) {
+                    return false;
+                }
+            }
         }
+
+        return true;
     }
 
-    public function getMapaParcelasProject($id_pr, $srie, $estdo)
+    public function parcelasDivididasTestigoAleatorio($id_dsno_enc, $lcldad, $repeticiones)
     {
-        try {
-            $disenos = DB::connection('sivar')->table('diseno_enc as d')
-                ->leftJoin('remote_pg_sipro as p', 'd.id_pr', '=', 'p.id_prycto')
-                ->select('d.*', 'p.nm_prycto')
-                ->where([
-                    ['d.id_pr', '=', $id_pr],
-                    ['d.srie', '=', $srie],
-                    ['d.estdo', '=', $estdo]
-                ])
-                ->orderBy('d.tpo_ensyo', 'asc')
+        $id_dsno_enc = (int) $id_dsno_enc;
+        $lcldad = (int) $lcldad;
+        $repeticiones = (int) $repeticiones;
+        $this->iniciarParcela();
+        for ($i = 1; $i <= $repeticiones; $i++) {
+            $bloque = DB::connection('sivar')->table('diseno_det')
+                ->select('entrda', 'trtmnto', 'tstgo', 'nmro_clnes')
+                ->where('id_dsno_enc', $id_dsno_enc)
+                ->where(function ($q) {
+                    $q->where('tstgo', '=', 'No')
+                        ->orWhere('tstgo', '=', 'Si');
+                })
+                ->inRandomOrder()
                 ->get();
 
-            $ids = $disenos->pluck('id_dsno_enc')->toArray();
+            foreach ($bloque as $registro) {
+                $saveSalida = DB::connection('sivar')->table('dissalida_det')
+                    ->insert([
+                        'id_dsno_enc' => $id_dsno_enc,
+                        'lcldad' => $lcldad,
+                        'rptcion' => $i,
+                        'block' => $i,
+                        'entrda' => $registro->entrda,
+                        'trtmnto' => $registro->trtmnto,
+                        'tstgo' => $registro->tstgo,
+                        'nmro_clnes' => $registro->nmro_clnes,
+                    ]);
 
-            $parcelas = DB::connection('sivar')->table('dissalida_det')
-                ->whereIn('id_dsno_enc', $ids)
-                ->orderBy('id_dsno_enc', 'asc')
-                ->orderBy('lcldad', 'asc')
-                ->orderBy('rptcion', 'asc')
-                ->orderBy('block', 'asc')
-                ->orderBy('prcla', 'asc')
-                ->get();
-
-            return response()->json([
-                'success' => true,
-                'experimentos' => $disenos,
-                'parcelas' => $parcelas,
-                'stats' => [
-                    'totalParcelas' => count($parcelas),
-                    'totalTratamientos' => $parcelas->where('tstgo', 'No')->count(),
-                    'totalTestigos' => $parcelas->where('tstgo', '!=', 'No')->count()
-                ]
-            ], 200);
-        } catch (\Throwable $th) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Error al obtener el mapa de parcelas del proyecto.',
-                'error' => $th->getMessage()
-            ], 500);
+                if (!$saveSalida) {
+                    return false;
+                }
+            }
         }
+
+        return true;
     }
 }
