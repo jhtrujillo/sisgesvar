@@ -74,9 +74,17 @@
                   <td class="whitespace-nowrap px-6 py-4 text-sm font-bold text-slate-700">{{ filteredProject.cd_cntble }}</td>
                   <td class="px-6 py-4 text-sm text-slate-600 font-medium break-words">{{ filteredProject.nm_prycto }}</td>
                   <td class="whitespace-nowrap px-6 py-4 text-sm text-right font-semibold text-emerald-600">
-                    <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-100">
-                      {{ filteredProject.numero }} flores
-                    </span>
+                    <div class="inline-flex items-center gap-1.5 justify-end">
+                      <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-100">
+                        {{ filteredProject.numero }} propias
+                      </span>
+                      <span
+                        v-if="Number(filteredProject.bolsa_flores || 0) > 0"
+                        class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200"
+                      >
+                        {{ filteredProject.bolsa_flores }} en Bolsa
+                      </span>
+                    </div>
                   </td>
                 </tr>
               </tbody>
@@ -123,27 +131,32 @@ onMounted(async () => {
   await crossingInitialDataStore.getCrossingInitialDataList();
   crossingInitialData.value = crossingInitialDataStore.crossingInitialDataList;
 
-  // Mapeo para concatenar los valores de 'cd_cntble' y 'nm_prycto'
-  mappedCrossingInitialData.value = crossingInitialData.value.map((item) => ({
-    ...item,
-    combinedValue: `${item.cd_cntble} - ${item.nm_prycto}`
-  }));
+  // Mapeo para concatenar los valores de 'cd_cntble', 'nm_prycto' y cantidad de flores disponibles
+  mappedCrossingInitialData.value = crossingInitialData.value.map((item: any) => {
+    const propias = Number(item.numero ?? 0);
+    const bolsa = Number(item.bolsa_flores ?? 0);
+    const countLabel = bolsa > 0 ? `${propias} propias, ${bolsa} en Bolsa` : `${propias} flores`;
+    return {
+      ...item,
+      combinedValue: `${item.cd_cntble} - ${item.nm_prycto} (${countLabel})`
+    };
+  });
 
   // Cargar el valor almacenado en local storage (si existe)
-  const storedCdCntble = localStorage.getItem("selectedCdCntble");
+  const storedCdCntble = localStorage.getItem("step1CdCntble") || localStorage.getItem("selectedCdCntble");
   if (storedCdCntble) {
     model.cd_cntble = storedCdCntble;
+    const matched = crossingInitialData.value.find((p) => p.cd_cntble === storedCdCntble);
+    if (matched) {
+      localStorage.setItem("selectedIdProject", String(matched.id_prycto));
+    }
   }
   isLoading.value = false;
 });
 
-// Computed para filtrar el proyecto seleccionado
+// Computed para filtrar el proyecto seleccionado (puro, sin efectos secundarios)
 const filteredProject = computed(() => {
-  const project = crossingInitialData.value.find((project) => project.cd_cntble === model.cd_cntble) || null;
-  if (project) {
-    localStorage.setItem("selectedIdProject", project.id_prycto); // Guardar id_prycto en local storage
-  }
-  return project;
+  return crossingInitialData.value.find((project) => project.cd_cntble === model.cd_cntble) || null;
 });
 
 // Observa los cambios en el modelo y actualiza el almacenamiento local
@@ -152,7 +165,16 @@ watch(
   (newCdCntble) => {
     localStorage.setItem("selectedCdCntble", newCdCntble || "");
     if (newCdCntble) {
+      localStorage.setItem("step1CdCntble", newCdCntble);
       localStorage.setItem("lastSelectedCdCntble", newCdCntble);
+      const matched = crossingInitialData.value.find((p) => p.cd_cntble === newCdCntble);
+      if (matched) {
+        localStorage.setItem("selectedIdProject", String(matched.id_prycto));
+      } else {
+        localStorage.removeItem("selectedIdProject");
+      }
+    } else {
+      localStorage.removeItem("selectedIdProject");
     }
   }
 );

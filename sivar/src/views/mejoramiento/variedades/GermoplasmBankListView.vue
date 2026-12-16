@@ -76,7 +76,7 @@
             </tr>
           </thead>
           <tbody class="divide-y divide-gray-200 bg-white">
-            <tr v-for="germoplasma in GermoplasmBankStore.germplasm" :key="getGermoplasmaKey(germoplasma)" class="hover:bg-emerald-50/50 transition-colors group">
+            <tr v-for="(germoplasma, gIdx) in GermoplasmBankStore.germplasm" :key="getGermoplasmaKey(germoplasma, gIdx)" class="hover:bg-emerald-50/50 transition-colors group">
               <template v-for="column in tableColumns" :key="column.key">
                 <td v-if="columnsToShow.includes(column.key)" 
                     :class="['px-4 py-3 text-sm whitespace-nowrap', 
@@ -156,18 +156,25 @@
 <script setup lang="ts">
 import { useGermoplasmBankStore } from "@/stores/germoplasm";
 import * as XLSX from "xlsx";
-import { ref, computed, onMounted, watch } from "vue";
+import { ref, computed, onMounted, onUnmounted, watch } from "vue";
 
 const GermoplasmBankStore = useGermoplasmBankStore();
 const searchText = ref("");
 
-let searchTimeout: any;
+let searchTimeout: ReturnType<typeof setTimeout> | null = null;
 watch(searchText, (newVal) => {
-  clearTimeout(searchTimeout);
+  if (searchTimeout) clearTimeout(searchTimeout);
   searchTimeout = setTimeout(() => {
     GermoplasmBankStore.currentPage = 1;
     GermoplasmBankStore.getGermoplasmBank(newVal);
   }, 300);
+});
+
+onUnmounted(() => {
+  if (searchTimeout) {
+    clearTimeout(searchTimeout);
+    searchTimeout = null;
+  }
 });
 const firstPage = async () => {
   if (GermoplasmBankStore.currentPage > 1) {
@@ -176,7 +183,7 @@ const firstPage = async () => {
   }
 };
 const previousPage = async () => {
-  if (GermoplasmBankStore.currentPage >= 1) {
+  if (GermoplasmBankStore.currentPage > 1) {
     GermoplasmBankStore.currentPage--;
     await GermoplasmBankStore.setCurrentPage(GermoplasmBankStore.currentPage);
   }
@@ -196,7 +203,8 @@ const lastPage = async () => {
 
 // Filtrar la lista de jornales según el texto de búsqueda
 // Función para obtener la clave válida para el jornal en el v-for
-const getGermoplasmaKey = (germoplasma: any) => germoplasma?.ensayo?.toString() || Math.random().toString(); // Asegurar que la clave sea un string válido
+const getGermoplasmaKey = (germoplasma: any, idx: number) =>
+  germoplasma?.id?.toString() || `${germoplasma?.ensayo ?? ""}_${germoplasma?.variedad ?? ""}_${idx}`;
 // Función para generar el archivo Excel
 // Función para generar el archivo Excel con todos los datos
 const downloadExcel = () => {

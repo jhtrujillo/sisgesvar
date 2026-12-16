@@ -33,10 +33,9 @@ class ProcessesController extends Controller
             if (!$ssh->login(env('SSH_USERNAME'), env('SSH_PASSWORD'))) {
                 throw new Exception('No se pudo conectar al servidor remoto');
             }
-            $output = $ssh->exec('cd /biosamba/BioDrive/sebastian '.' && sh runcluster.sh \''.$contenido.'\'');
-            // $output = $ssh->exec('cd /biosamba/BioDrive/sebastian && sh test.sh '.$contenido);
-    
-            return response()->json(['message' => 'Archivo generado', 'archivo' => $nombreArchivo]);
+            $output = $ssh->exec('cd /biosamba/BioDrive/sebastian && sh runcluster.sh ' . escapeshellarg((string) $contenido));
+
+            return response()->json(['Creada']);
         }
         catch (\Exception $e) {
             return response("error al guardar", 500);

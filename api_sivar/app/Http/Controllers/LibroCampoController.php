@@ -65,7 +65,7 @@ class LibroCampoController extends Controller
                 $variables[$key]['area'] = $value->area;
                 $variables[$key]['variables'] = DB::connection('sivar')->table('conf_campos')
                     ->select('nmro_cmpo', 'nmbre_cmpo')
-                    ->where([['area', '=', $value->area], ['nmbre_cmpo', '<>', '""']])
+                    ->where([['area', '=', $value->area], ['nmbre_cmpo', '<>', '']])
                     ->whereNotNull('nmbre_cmpo')
                     ->orderBy('nmbre_cmpo', 'asc')
                     ->get();
@@ -316,7 +316,7 @@ class LibroCampoController extends Controller
             ], 400);
         }
 
-        DB::beginTransaction();
+        DB::connection('sivar')->beginTransaction();
 
         try {
             $totalInserts = 0;
@@ -395,21 +395,21 @@ class LibroCampoController extends Controller
             }
 
             if (!$hasSalidas) {
-                DB::rollBack();
+                DB::connection('sivar')->rollBack();
                 return response()->json([
                     "code" => 422,
                     "message" => 'El experimento aún no tiene parcelas de diseño (dissalida_det) generadas. Debe generar primero el diseño estadístico.'
                 ], 422);
             }
 
-            DB::commit();
+            DB::connection('sivar')->commit();
             return response()->json([
                 "code" => 200,
                 "message" => 'Variables del libro de campo guardadas con éxito.',
             ], 200);
 
         } catch (\Throwable $th) {
-            DB::rollBack();
+            DB::connection('sivar')->rollBack();
             return response()->json([
                 "code" => 500,
                 "message" => 'Error al guardar el libro de campo: ' . $th->getMessage(),

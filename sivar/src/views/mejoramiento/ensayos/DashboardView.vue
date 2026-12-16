@@ -1,6 +1,6 @@
 <script setup>
 import { Chart, registerables } from 'chart.js';
-import { onMounted, ref, nextTick, watch } from 'vue';
+import { onMounted, onUnmounted, ref, nextTick, watch } from 'vue';
 import { EnsayosService } from "@/services/ensayos.services";
 import EnsayosNavComponent from "@/components/EnsayosNavComponent.vue";
 
@@ -8,15 +8,13 @@ Chart.register(...registerables);
 
 const errorLog = ref("");
 
-// Capture runtime javascript errors to display them in the UI for debugging
-if (typeof window !== 'undefined') {
-    window.addEventListener("error", (e) => {
-        errorLog.value = e.message + " (" + e.filename + ":" + e.lineno + ")";
-    });
-    window.addEventListener("unhandledrejection", (e) => {
-        errorLog.value = "Promise Rejected: " + (e.reason?.message || e.reason);
-    });
-}
+const handleWindowError = (e) => {
+    errorLog.value = e.message + " (" + e.filename + ":" + e.lineno + ")";
+};
+
+const handleUnhandledRejection = (e) => {
+    errorLog.value = "Promise Rejected: " + (e.reason?.message || e.reason);
+};
 
 const stats = ref({
     total_ensayos: 0,
@@ -33,6 +31,11 @@ const canvasAmbiente = ref(null);
 const canvasSiembra = ref(null);
 
 onMounted(async () => {
+    if (typeof window !== 'undefined') {
+        window.addEventListener("error", handleWindowError);
+        window.addEventListener("unhandledrejection", handleUnhandledRejection);
+    }
+
     try {
         const response = await EnsayosService.getDashboard();
         const raw = response.data.stats;
@@ -42,7 +45,7 @@ onMounted(async () => {
             por_ambiente: (raw.por_ambiente || []).filter(i => i.total > 0)
         };
     } catch (error) {
-        if (error?.response?.status === 403) {
+        if (error?.response?.status === 403 || error?.error?.toLowerCase?.().includes('permiso') || error?.message?.toLowerCase?.().includes('permiso')) {
             accessDenied.value = true;
         } else {
             console.error("Error loading dashboard stats:", error);
@@ -53,6 +56,21 @@ onMounted(async () => {
         await nextTick();
         await nextTick();
         renderCharts();
+    }
+});
+
+onUnmounted(() => {
+    if (typeof window !== 'undefined') {
+        window.removeEventListener("error", handleWindowError);
+        window.removeEventListener("unhandledrejection", handleUnhandledRejection);
+    }
+    if (chartAmbienteInstance) {
+        chartAmbienteInstance.destroy();
+        chartAmbienteInstance = null;
+    }
+    if (chartSiembraInstance) {
+        chartSiembraInstance.destroy();
+        chartSiembraInstance = null;
     }
 });
 

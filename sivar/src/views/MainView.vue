@@ -189,10 +189,10 @@ import TopNavComponent from "@/components/TopNavComponent.vue";
 import ModuleCardComponent from "@/components/ModuleCardComponent.vue";
 import { useRoute } from "vue-router";
 
+const route = useRoute();
+
 // Computed property para verificar si se debe mostrar el contenido del router-view o el componente "Bienvenidos"
 const hasTools = computed<boolean>(() => {
-  const route = useRoute();
-
   return route.path !== "/";
 });
 </script>

@@ -71,7 +71,7 @@
               <span class="w-2 h-2 rounded-full flex-shrink-0" :class="Number(row?.[0]?.polen) <= 20 ? 'bg-pink-400' : 'bg-slate-400'"></span>
               Polen: {{ row[0]?.polen ? row[0]?.polen + "%" : "N/A" }}
             </span>
-            <span class="bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded text-[10px] font-bold"> Disp: {{ getDisp(row[0]?.varA) }} </span>
+            <span class="bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded text-[10px] font-bold"> Disp: {{ getDisp(row[0]?.varA, true) }} </span>
           </div>
         </div>
         <div v-if="females.length === 0" class="text-center py-10 text-slate-400 text-xs">No hay hembras disponibles</div>
@@ -164,7 +164,7 @@
                 </div>
                 <div class="flex flex-col">
                   <span class="text-[10px] font-bold uppercase tracking-wider" :class="getCardStyle(cell).textLabel">Disp. Macho</span>
-                  <span class="font-black" :class="getCardStyle(cell).textMain">{{ getDisp(cell.varB) }}</span>
+                  <span class="font-black" :class="getCardStyle(cell).textMain">{{ getDisp(cell.varB, false) }}</span>
                 </div>
               </div>
 
@@ -193,9 +193,9 @@ const props = defineProps<{
   sortedMales: any[];
   ocultarRiesgos: boolean;
   tipoMapaCalor: string;
-  getDisp: (varName: string) => number | string;
+  getDisp: (varName: string, isMadre?: boolean) => number | string;
   getDistanciaLocal: (varA: string, varB: string) => string | number;
-  getIndiceCombinadoLocal: (varA: string, varB: string, vm: string | number) => number;
+  getIndiceCombinadoLocal: (varA: string, varB: string, vmA?: string | number | null, vmB?: string | number | null) => number;
 }>();
 
 const emit = defineEmits(["select-female", "toggle-cross", "toggle-riesgos", "open-flower-modal"]);
@@ -226,7 +226,7 @@ const hideDropdownDelayed = () => {
 };
 
 const getAffinity = (cell: any) => {
-  const ic = props.getIndiceCombinadoLocal(cell.varA, cell.varB, cell.vm2);
+  const ic = props.getIndiceCombinadoLocal(cell.varA, cell.varB, cell.vm, cell.vm2);
   if (isNaN(ic)) return 0;
   return Math.min(100, Math.max(0, ic));
 };
@@ -266,7 +266,7 @@ const getCardStyle = (cell: any) => {
   }
 
   if (props.tipoMapaCalor === "ic") {
-    const ic = props.getIndiceCombinadoLocal(cell.varA, cell.varB, cell.vm2);
+    const ic = props.getIndiceCombinadoLocal(cell.varA, cell.varB, cell.vm, cell.vm2);
     if (isNaN(ic)) return createStyle("bg-slate-100", "border-slate-300", "border-slate-200", false);
 
     if (ic >= 80) return createStyle("bg-indigo-600", "border-indigo-700", "border-indigo-400", true);
@@ -290,7 +290,7 @@ const getHeatmapLabel = (cell: any) => {
   if (props.tipoMapaCalor === "none") return "Sin Color";
 
   if (props.tipoMapaCalor === "ic") {
-    const ic = props.getIndiceCombinadoLocal(cell.varA, cell.varB, cell.vm2);
+    const ic = props.getIndiceCombinadoLocal(cell.varA, cell.varB, cell.vm, cell.vm2);
     if (isNaN(ic)) return "Sin Genotipo";
     if (ic >= 80) return "Excelente (IC ≥ 80)";
     if (ic >= 65) return "Bueno (IC ≥ 65)";

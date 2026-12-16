@@ -7,17 +7,14 @@
           <img class="h-12 w-auto object-contain" src="@/assets/images/logo_cenicana.png" alt="Cenicaña Logo" />
         </router-link>
       </div>
-      
+
       <span class="max-md:hidden">
-        <h1 class="tracking-wide font-extrabold text-2xl bg-gradient-to-r from-cenicana-800 to-emerald-600 bg-clip-text text-transparent">
-          SIVAR
-        </h1>
+        <h1 class="tracking-wide font-extrabold text-2xl bg-gradient-to-r from-cenicana-800 to-emerald-600 bg-clip-text text-transparent">SIVAR</h1>
       </span>
 
       <button
         type="button"
         class="p-2 text-slate-600 hover:text-cenicana-800 hover:bg-slate-100 rounded-lg transition-colors duration-200 md:hidden absolute right-6 top-3 cursor-pointer focus:outline-none"
-        :class="[open]"
         @click="MenuOpen()"
       >
         <svg v-if="!open" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-6 h-6">
@@ -36,7 +33,9 @@
                 class="group flex items-center space-x-2 p-1.5 rounded-full bg-slate-50 hover:bg-emerald-50 transition-all duration-200 border border-slate-200 hover:border-emerald-200 focus:outline-none focus:ring-2 focus:ring-cenicana focus:ring-offset-2"
               >
                 <span class="sr-only">Open user menu</span>
-                <div class="w-8 h-8 rounded-full bg-emerald-100 flex items-center justify-center text-cenicana-800 group-hover:bg-cenicana-800 group-hover:text-white transition-all duration-300">
+                <div
+                  class="w-8 h-8 rounded-full bg-emerald-100 flex items-center justify-center text-cenicana-800 group-hover:bg-cenicana-800 group-hover:text-white transition-all duration-300"
+                >
                   <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-5 h-5">
                     <path
                       stroke-linecap="round"
@@ -64,9 +63,19 @@
                 <MenuItem v-slot="{ active }">
                   <router-link
                     :to="{ name: 'project_management.show' }"
-                    :class="[active ? 'bg-emerald-50 text-emerald-800' : 'text-slate-600', 'w-full flex items-center px-4 py-2.5 text-sm font-medium transition-colors duration-150']"
+                    :class="[
+                      active ? 'bg-emerald-50 text-emerald-800' : 'text-slate-600',
+                      'w-full flex items-center px-4 py-2.5 text-sm font-medium transition-colors duration-150'
+                    ]"
                   >
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-4 h-4 mr-2.5 text-cenicana">
+                    <svg
+                      xmlns="http://www.w3.org/2000/svg"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke-width="1.5"
+                      stroke="currentColor"
+                      class="w-4 h-4 mr-2.5 text-cenicana"
+                    >
                       <path stroke-linecap="round" stroke-linejoin="round" d="M12 21a9 9 0 100-18 9 9 0 000 18z" />
                       <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3" />
                     </svg>
@@ -74,12 +83,19 @@
                   </router-link>
                 </MenuItem>
                 <MenuItem v-slot="{ active }">
-                  <button 
-                    @click="logout" 
-                    :class="[active ? 'bg-red-50 text-red-600' : 'text-slate-600', 'w-full flex items-center px-4 py-2.5 text-sm font-medium transition-colors duration-150']"
+                  <button
+                    @click="logout"
+                    :class="[
+                      active ? 'bg-red-50 text-red-600' : 'text-slate-600',
+                      'w-full flex items-center px-4 py-2.5 text-sm font-medium transition-colors duration-150'
+                    ]"
                   >
                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-4 h-4 mr-2.5">
-                      <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0013.5 3h-6a2.25 2.25 0 00-2.25 2.25v13.5A2.25 2.25 0 007.5 21h6a2.25 2.25 0 002.25-2.25V15M12 9l-3 3m0 0l3 3m-3-3h12.75" />
+                      <path
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        d="M15.75 9V5.25A2.25 2.25 0 0013.5 3h-6a2.25 2.25 0 00-2.25 2.25v13.5A2.25 2.25 0 007.5 21h6a2.25 2.25 0 002.25-2.25V15M12 9l-3 3m0 0l3 3m-3-3h12.75"
+                      />
                     </svg>
                     Cerrar sesión
                   </button>
@@ -93,21 +109,22 @@
   </nav>
 </template>
 <script setup lang="ts">
-import { ref } from "vue";
+import { onMounted, ref } from "vue";
 import { useUserStore } from "@/stores/user";
 import { Menu, MenuButton, MenuItem, MenuItems } from "@headlessui/vue";
 import { RouterLink } from "vue-router";
+import { useLinksStore } from "@/stores/links";
 
+const linksStore = useLinksStore();
 
+onMounted(async () => {
+  await linksStore.getLinks();
+});
 const userStore = useUserStore();
 const logout = () => {
   userStore.logout();
 };
-let isVisible = ref(false);
-function toggleVisbility() {
-  isVisible.value = !isVisible.value;
-}
-let open = ref(true);
+const open = ref(true);
 function MenuOpen() {
   open.value = !open.value;
 }

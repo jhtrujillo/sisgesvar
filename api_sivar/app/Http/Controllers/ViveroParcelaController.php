@@ -48,8 +48,9 @@ class ViveroParcelaController extends Controller
             return response()->json(['message' => 'El número de parcela ya existe para este vivero.'], 422);
         }
 
-        if ($data['variedad_id'] !== null && $data['variedad_id'] !== '') {
-            $existsVariedad = $vivero->parcelas()->where('variedad_id', $data['variedad_id'])->exists();
+        $variedadId = $data['variedad_id'] ?? null;
+        if ($variedadId !== null && $variedadId !== '') {
+            $existsVariedad = $vivero->parcelas()->where('variedad_id', $variedadId)->exists();
             if ($existsVariedad) {
                 return response()->json(['message' => 'Esta variedad ya fue agregada a este vivero.'], 422);
             }
@@ -57,8 +58,7 @@ class ViveroParcelaController extends Controller
 
         $parcela = $vivero->parcelas()->create([
             'numero_parcela' => $data['numero_parcela'],
-            'variedad_id' => $data['variedad_id'],
-            'proyecto_id' => $data['proyecto_id'] ?? null,
+            'variedad_id' => $variedadId !== '' ? $variedadId : null,
             'numero_parcela_origen' => $data['numero_parcela_origen'] ?? null,
             'id_plot_origen' => $data['id_plot_origen'] ?? null,
             'caracter_id' => $data['caracter_id'] ?? null,
@@ -125,17 +125,13 @@ class ViveroParcelaController extends Controller
                     }
                 }
 
-                if ($proyecto_id) {
-                    $proyectosIds[] = $proyecto_id;
-                }
-
-                \Log::info("Updating plot: " . $data['numero_parcela'] . " with variedad_id: " . $data['variedad_id'] . " and proyecto_id: " . $proyecto_id);
+                $variedadId = $data['variedad_id'] ?? null;
+                \Log::info("Updating plot: " . $data['numero_parcela'] . " with variedad_id: " . ($variedadId ?? 'null'));
 
                 $parcela = $vivero->parcelas()->updateOrCreate(
                     ['numero_parcela' => $data['numero_parcela']],
                     [
-                        'variedad_id' => $data['variedad_id'],
-                        'proyecto_id' => $proyecto_id,
+                        'variedad_id' => $variedadId !== '' ? $variedadId : null,
                         'numero_parcela_origen' => $numero_parcela_origen,
                         'id_plot_origen' => $id_plot_origen,
                         'caracter_id' => $caracter_id,
@@ -235,9 +231,10 @@ class ViveroParcelaController extends Controller
         }
 
         // Validar que no se duplique la variedad con otra parcela, excluyendo la actual
-        if ($data['variedad_id'] !== null && $data['variedad_id'] !== '') {
+        $variedadId = $data['variedad_id'] ?? null;
+        if ($variedadId !== null && $variedadId !== '') {
             $existsVariedad = $vivero->parcelas()
-                ->where('variedad_id', $data['variedad_id'])
+                ->where('variedad_id', $variedadId)
                 ->where('id', '!=', $parcela_id)
                 ->exists();
             if ($existsVariedad) {
@@ -247,8 +244,7 @@ class ViveroParcelaController extends Controller
 
         $parcela->update([
             'numero_parcela' => $data['numero_parcela'],
-            'variedad_id' => $data['variedad_id'],
-            'proyecto_id' => $data['proyecto_id'] ?? null,
+            'variedad_id' => $variedadId !== '' ? $variedadId : null,
             'numero_parcela_origen' => $data['numero_parcela_origen'] ?? null,
             'id_plot_origen' => $data['id_plot_origen'] ?? null,
             'caracter_id' => $data['caracter_id'] ?? null,

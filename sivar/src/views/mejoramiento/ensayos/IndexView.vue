@@ -36,14 +36,12 @@ const fileInputRef = ref(null);
 const isDragging = ref(false);
 
 const goToPage = (pageNum) => {
-    console.log('🔵 goToPage called with:', pageNum);
     if (!pageNum || pageNum < 1) return;
     loadEnsayos(pageNum);
 };
 
 // Main API Loader
 const loadEnsayos = async (page = 1) => {
-    console.log('🟢 loadEnsayos called with page:', page);
     isLoading.value = true;
     try {
         const params = {
@@ -55,9 +53,7 @@ const loadEnsayos = async (page = 1) => {
             sort_by: sortBy.value,
             sort_direction: sortDirection.value
         };
-        console.log('🟡 API params:', JSON.stringify(params));
         const response = await EnsayosService.getEnsayos(params);
-        console.log('🟣 API returned page:', response.data.ensayos.current_page, 'of', response.data.ensayos.last_page, '| from:', response.data.ensayos.from, 'to:', response.data.ensayos.to);
         ensayos.value = response.data.ensayos;
         catalogos.value = response.data.catalogos;
         users_list.value = response.data.users_list;

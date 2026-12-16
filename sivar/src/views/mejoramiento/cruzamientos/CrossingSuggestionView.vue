@@ -269,8 +269,8 @@ interface Viabilidad {
   varA: string;
   varB: string;
   viabilidad: boolean;
-  vm: string;
-  vm2: string;
+  vm: string | number | null;
+  vm2: string | number | null;
 }
 
 const SuggestionCrossingStore = useSuggestionCrossingStore();
@@ -286,9 +286,9 @@ const ocultarInviables = ref(true); // Vista compacta limpia por defecto
 const isLoading = ref(false); // Ref para spinner de carga
 
 const getRowVm = (row: any[]) => {
-  if (!row || row.length === 0) return "0";
-  const validCell = row.find((cell) => cell && cell.vm !== 1 && cell.vm !== "1" && cell.vm !== 0 && cell.vm !== "0");
-  return validCell ? validCell.vm : row[0]?.vm || "0";
+  if (!row || row.length === 0) return "N/D";
+  const validCell = row.find((cell) => cell && cell.vm !== null && cell.vm !== undefined && cell.vm !== "");
+  return validCell ? validCell.vm : "N/D";
 };
 
 // Estados para el Drawer de variedades
@@ -374,7 +374,7 @@ onMounted(() => {
     selectedMegaAmbiente.value = storedMegaAmbiente;
   }
 
-  const storedCdCntble = localStorage.getItem("selectedCdCntble");
+  const storedCdCntble = localStorage.getItem("selectedCdCntble") || localStorage.getItem("lastSelectedCdCntble");
   if (storedCdCntble) {
     selectedCdCntble.value = storedCdCntble;
   }
@@ -383,12 +383,13 @@ onMounted(() => {
 // Watch para recargar los datos al cambiar los filtros con indicador de carga
 watch([selectedMegaAmbiente, selectedCdCntble, selectedVariety], async ([newMegaAmbiente, newCdCntble, newVariety]) => {
   const activeProj = newCdCntble || localStorage.getItem("lastSelectedCdCntble") || localStorage.getItem("selectedCdCntble") || "010105";
+  const pondProj = localStorage.getItem("selectedCdCntble") || "General";
   const activeAmb = newMegaAmbiente || localStorage.getItem("selectedMegaAmbiente") || "Semiseco";
 
   if ((newMegaAmbiente || newCdCntble) && newVariety) {
     isLoading.value = true;
     try {
-      await SuggestionCrossingStore.getSuggestionCrossingList(activeProj, activeProj, newVariety, activeAmb);
+      await SuggestionCrossingStore.getSuggestionCrossingList(activeProj, pondProj, newVariety, activeAmb);
     } catch (error) {
       console.error("Error al cargar cruzamientos recomendados:", error);
     } finally {
@@ -428,23 +429,24 @@ async function exportarDesempenoIndividual() {
 
     // Cargar ponderados si no están listos
     if (!ParametizeWeightedStore.parametizeWeightedCrossingFilter || !ParametizeWeightedStore.parametizeWeightedCrossingFilter.ponderados) {
-      if (selectedCdCntble.value) {
-        await ParametizeWeightedStore.getParametizeWeightedCrossingList(selectedCdCntble.value, selectedMegaAmbiente.value || "Semiseco");
-      }
+      const pondProj = localStorage.getItem("selectedCdCntble") || "General";
+      const activeAmb = selectedMegaAmbiente.value || localStorage.getItem("selectedMegaAmbiente") || "Semiseco";
+      await ParametizeWeightedStore.getParametizeWeightedCrossingList(pondProj, activeAmb);
     }
     const ponderados = ParametizeWeightedStore.parametizeWeightedCrossingFilter?.ponderados || [];
+    const sumaPesosActivos = ponderados.reduce((acc: number, curr: any) => acc + (Number(curr?.ponderado) || 0), 0);
 
     const floresBG = filterData.flores_bg || [];
     const floresPR = filterData.flores_pr || [];
     const floresEIII = filterData.flores_eiii || [];
     const testigoLimpio = filterData.testigo_limpio || {};
 
-    const findVarietyData = (varName) => {
+    const findVarietyData = (varName: string) => {
       if (!varName) return undefined;
       const cleanVar = varName.trim().toUpperCase();
-      let data = floresBG.find((f) => f.vrdad && f.vrdad.trim().toUpperCase() === cleanVar);
-      if (!data) data = floresPR.find((f) => f.vrdad && f.vrdad.trim().toUpperCase() === cleanVar);
-      if (!data) data = floresEIII.find((f) => f.vrdad && f.vrdad.trim().toUpperCase() === cleanVar);
+      let data = floresBG.find((f: any) => f.vrdad && f.vrdad.trim().toUpperCase() === cleanVar);
+      if (!data) data = floresPR.find((f: any) => f.vrdad && f.vrdad.trim().toUpperCase() === cleanVar);
+      if (!data) data = floresEIII.find((f: any) => f.vrdad && f.vrdad.trim().toUpperCase() === cleanVar);
       return data;
     };
 
@@ -463,14 +465,14 @@ async function exportarDesempenoIndividual() {
 
     const headersVM = ["Variedad Evaluada", "Rol (Madre/Padre)", "Característica", "Nivel Obtenido", "Porcentaje (%)", "Aporte al VM (Nivel × % / 100)"];
 
-    const rows = [];
-    const rowsVM = [];
+    const rows: any[] = [];
+    const rowsVM: any[] = [];
     const procesadas = new Set();
 
     if (viabilidad.length > 0) {
-      viabilidad.forEach((row) => {
+      viabilidad.forEach((row: any[]) => {
         if (row && row.length > 0) {
-          row.forEach((cell) => {
+          row.forEach((cell: any) => {
             if (cell) {
               [
                 { varName: cell.varA, rol: "Madre", florData: findVarietyData(cell.varA) },
@@ -478,7 +480,8 @@ async function exportarDesempenoIndividual() {
               ].forEach(({ varName, rol, florData }) => {
                 if (varName && varName !== selectedVariety.value && !procesadas.has(varName) && florData) {
                   procesadas.add(varName);
-                  let totalVM = 0;
+                  let sumaPonderadaVM = 0;
+                  let pesoEvaluadoVar = 0;
 
                   ponderados.forEach((p) => {
                     const caracteristica = p.equivalente ? p.equivalente.toLowerCase() : p.caracteristica || p.nombre || "UNKNOWN";
@@ -490,10 +493,14 @@ async function exportarDesempenoIndividual() {
                       const porcentajePeso = p.ponderado ? Number(p.ponderado) : 0;
 
                       let porcentaje = "-";
-                      const isEnfermedad =
-                        caracteristica === "msco_r" || caracteristica === "carbon" || caracteristica === "rya_cfe_r" || caracteristica === "roya_naranja";
+                      const isDirectEval =
+                        caracteristica === "msco_r" ||
+                        caracteristica === "carbon" ||
+                        caracteristica === "rya_cfe_r" ||
+                        caracteristica === "roya_naranja" ||
+                        caracteristica === "volcamiento";
 
-                      if (isEnfermedad) {
+                      if (isDirectEval) {
                         porcentaje = "N/A (Evaluación directa)";
                       } else if (valorReal !== "-" && valorTestigo !== "-" && valorReal !== null && valorTestigo !== null && Number(valorTestigo) > 0) {
                         porcentaje = ((Number(valorReal) * 100) / Number(valorTestigo)).toFixed(2) + "%";
@@ -509,57 +516,42 @@ async function exportarDesempenoIndividual() {
 
                         if (caracteristica === "msco_r" || caracteristica === "carbon") {
                           const val = Number(valorReal);
-                          rangoRegla = "N1: <=2% | N2: 2.1-3% | N3: 3.1-5% | N4: 5.1-8% | N5: 8.1-11% | N6: 11.1-15% | N7: 15.1-22% | N8: 22.1-30% | N9: >30%";
+                          rangoRegla = "N1: <=2% | N2: >2-3% | N3: >3-5% | N4: >5-8% | N5: >8-11% | N6: >11-15% | N7: >15-22% | N8: >22-30% | N9: >30%";
                           if (val <= 2) lvl = 1;
-                          else if (val > 2 && val <= 3) lvl = 2;
-                          else if (val > 3 && val <= 5) lvl = 3;
-                          else if (val > 5 && val <= 8) lvl = 4;
-                          else if (val > 8 && val <= 11) lvl = 5;
-                          else if (val > 11 && val <= 15) lvl = 6;
-                          else if (val > 15 && val <= 22) lvl = 7;
-                          else if (val > 22 && val <= 30) lvl = 8;
+                          else if (val <= 3) lvl = 2;
+                          else if (val <= 5) lvl = 3;
+                          else if (val <= 8) lvl = 4;
+                          else if (val <= 11) lvl = 5;
+                          else if (val <= 15) lvl = 6;
+                          else if (val <= 22) lvl = 7;
+                          else if (val <= 30) lvl = 8;
                           else lvl = 9;
-                        } else if (caracteristica === "tchm") {
-                          rangoRegla = "N1: >120% | N2: 110-120% | N3: 95-109.9% | N4: 85-94.9% | N5: <85%";
-                          if (valorTestigo !== "-" && valorTestigo !== null && Number(valorTestigo) > 0) {
-                            const pct = (Number(valorReal) * 100) / Number(valorTestigo);
-                            if (pct > 120) lvl = 1;
-                            else if (pct <= 120 && pct >= 110) lvl = 2;
-                            else if (pct < 110 && pct >= 95) lvl = 3;
-                            else if (pct < 95 && pct >= 85) lvl = 4;
-                            else lvl = 5;
-                          } else {
-                            rangoRegla += " (Falta testigo)";
-                          }
                         } else if (
+                          caracteristica === "tchm" ||
                           caracteristica === "scrsa" ||
                           caracteristica === "dmtro_tllo" ||
                           caracteristica === "altura_planta" ||
                           caracteristica === "poblacion"
                         ) {
-                          rangoRegla = "N1: >120% | N2: 100-120% | N3: 90-99.9% | N4: 80-89.9% | N5: <80%";
+                          rangoRegla = "N1: >=120% | N2: 110-119.9% | N3: 95-109.9% | N4: 85-94.9% | N5: <85%";
                           if (valorTestigo !== "-" && valorTestigo !== null && Number(valorTestigo) > 0) {
                             const pct = (Number(valorReal) * 100) / Number(valorTestigo);
-                            if (pct > 120) lvl = 1;
-                            else if (pct <= 120 && pct >= 100) lvl = 2;
-                            else if (pct < 100 && pct >= 90) lvl = 3;
-                            else if (pct < 90 && pct >= 80) lvl = 4;
+                            if (pct >= 120) lvl = 1;
+                            else if (pct >= 110) lvl = 2;
+                            else if (pct >= 95) lvl = 3;
+                            else if (pct >= 85) lvl = 4;
                             else lvl = 5;
                           } else {
                             rangoRegla += " (Falta testigo)";
                           }
                         } else if (caracteristica === "volcamiento") {
-                          rangoRegla = "N1: <10% | N2: 10-19.9% | N3: 20-29.9% | N4: 30-48.9% | N5: >=49% (Menor es mejor)";
-                          if (valorTestigo !== "-" && valorTestigo !== null && Number(valorTestigo) > 0) {
-                            const pct = (Number(valorReal) * 100) / Number(valorTestigo);
-                            if (pct < 10) lvl = 1;
-                            else if (pct < 20 && pct >= 10) lvl = 2;
-                            else if (pct < 30 && pct >= 20) lvl = 3;
-                            else if (pct < 49 && pct >= 30) lvl = 4;
-                            else lvl = 5;
-                          } else {
-                            rangoRegla += " (Falta testigo)";
-                          }
+                          rangoRegla = "N1: <10% | N2: 10-19.9% | N3: 20-29.9% | N4: 30-48.9% | N5: >=49% (Valor directo)";
+                          const val = Number(valorReal);
+                          if (val < 10) lvl = 1;
+                          else if (val < 20) lvl = 2;
+                          else if (val < 30) lvl = 3;
+                          else if (val < 49) lvl = 4;
+                          else lvl = 5;
                         } else if (caracteristica === "rya_cfe_r" || caracteristica === "roya_naranja") {
                           rangoRegla = "Escala visual directa (1 al 9)";
                           lvl = Number(valorReal);
@@ -572,12 +564,15 @@ async function exportarDesempenoIndividual() {
                           if (limiteMax !== "-") {
                             cumpleLimite = lvl <= Number(limiteMax) ? "SÍ" : "NO";
                           }
-                          const ap = (lvl * porcentajePeso) / 100;
+                          if (porcentajePeso > 0) {
+                            sumaPonderadaVM += lvl * porcentajePeso;
+                            pesoEvaluadoVar += porcentajePeso;
+                          }
+                          const ap = sumaPesosActivos > 0 ? (lvl * porcentajePeso) / sumaPesosActivos : 0;
                           aporteVM = ap.toFixed(2);
-                          totalVM += ap;
                         }
                       } else {
-                        rangoRegla = "Sin datos (Nivel 0 automático)";
+                        rangoRegla = "Sin datos (Excluido del promedio ponderado)";
                         nivel = "0";
                         aporteVM = "0.00";
                       }
@@ -585,13 +580,15 @@ async function exportarDesempenoIndividual() {
                       rows.push([varName, rol, caracteristica.toUpperCase(), valorReal, valorTestigo, porcentaje, rangoRegla, nivel, limiteMax, cumpleLimite]);
 
                       if (porcentajePeso > 0) {
-                        rowsVM.push([varName, rol, nombreCaract.toUpperCase(), nivel, porcentajePeso.toFixed(2) + "%", Number(aporteVM)]);
+                        const pctRelativo = sumaPesosActivos > 0 ? ((porcentajePeso / sumaPesosActivos) * 100).toFixed(2) + "%" : "0.00%";
+                        rowsVM.push([varName, rol, nombreCaract.toUpperCase(), nivel, pctRelativo, Number(aporteVM)]);
                       }
                     }
                   });
 
                   if (rowsVM.length > 0 && rowsVM[rowsVM.length - 1][0] === varName) {
-                    rowsVM.push([varName, rol, "TOTAL VM", "-", "100%", Number(totalVM.toFixed(2))]);
+                    const totalVMReal = pesoEvaluadoVar > 0 ? Number((sumaPonderadaVM / pesoEvaluadoVar).toFixed(2)) : 0;
+                    rowsVM.push([varName, rol, "TOTAL VM", "-", "100%", totalVMReal]);
                     // Add empty row for spacing
                     rowsVM.push(["", "", "", "", "", ""]);
                   }

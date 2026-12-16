@@ -95,6 +95,15 @@ const formatDate = (dateStr) => {
   }).format(date);
 };
 
+const formatPaginationLabel = (label) => {
+  if (!label) return "";
+  return String(label)
+    .replace(/&laquo;\s*Previous/i, "« Anterior")
+    .replace(/Next\s*&raquo;/i, "Siguiente »")
+    .replace(/&laquo;/g, "«")
+    .replace(/&raquo;/g, "»");
+};
+
 // Expanded state for detail modals or in-card details
 const expandedIds = ref([]);
 const toggleExpand = (id) => {
@@ -359,7 +368,7 @@ const changePage = (url) => {
             'opacity-40 bg-slate-100 text-slate-400 border-slate-100 cursor-not-allowed shadow-none': !link.url
           }"
         >
-          {{ link.label }}
+          {{ formatPaginationLabel(link.label) }}
         </button>
       </div>
     </div>

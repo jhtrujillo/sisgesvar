@@ -19,6 +19,9 @@ const options: PluginOptions = {
 const pinia = createPinia();
 pinia.use(piniaPluginPersistedstate);
 const app = createApp(App);
+app.config.errorHandler = (err, instance, info) => {
+  console.error("GLOBAL VUE ERROR:", err, info);
+};
 app.use(pinia);
 app.use(router);
 app.use(Toast, options);

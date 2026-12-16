@@ -56,23 +56,30 @@
         </template>
       </ModuleCardComponent>
 
-      <!-- Consolidado de Cruzamientos Card -->
-      <ModuleCardComponent
-        title="Consolidado"
-        description="Visualice alineamientos y resúmenes estadísticos consolidados de la campaña actual."
-        actionText="Ver Consolidado"
-        :to="{ name: 'mejoramiento.show' }"
-        variant="emerald"
+      <!-- Consolidado de Cruzamientos Card (Próximamente) -->
+      <div
+        class="group relative flex flex-col bg-slate-50/70 border border-slate-200/80 rounded-2xl p-6 shadow-sm overflow-hidden opacity-75 cursor-not-allowed"
+        title="Módulo de Consolidado en desarrollo"
       >
-        <template #icon>
-          <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 16 16" class="transition-transform duration-500 group-hover:scale-105">
-            <path
-              fill="currentColor"
-              d="M2.5 1.75v11.5c0 .138.112.25.25.25h3.17a.75.75 0 0 1 0 1.5H2.75A1.75 1.75 0 0 1 1 13.25V1.75C1 .784 1.784 0 2.75 0h8.5C12.216 0 13 .784 13 1.75v7.736a.75.75 0 0 1-1.5 0V1.75a.25.25 0 0 0-.25-.25h-8.5a.25.25 0 0 0-.25.25m13.274 9.537l-4.557 4.45a.75.75 0 0 1-1.055-.008l-1.943-1.95a.75.75 0 0 1 1.062-1.058l1.419 1.425l4.026-3.932a.75.75 0 1 1 1.048 1.074M4.75 4h4.5a.75.75 0 0 1 0 1.5h-4.5a.75.75 0 0 1 0-1.5M4 7.75A.75.75 0 0 1 4.75 7h2a.75.75 0 0 1 0 1.5h-2A.75.75 0 0 1 4 7.75"
-            />
-          </svg>
-        </template>
-      </ModuleCardComponent>
+        <div class="absolute top-0 left-0 w-full h-1 bg-slate-300"></div>
+
+        <div class="flex flex-col h-full items-center text-center">
+          <div class="p-3.5 bg-slate-100 rounded-xl text-slate-400 mb-4">
+            <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 16 16">
+              <path
+                fill="currentColor"
+                d="M2.5 1.75v11.5c0 .138.112.25.25.25h3.17a.75.75 0 0 1 0 1.5H2.75A1.75 1.75 0 0 1 1 13.25V1.75C1 .784 1.784 0 2.75 0h8.5C12.216 0 13 .784 13 1.75v7.736a.75.75 0 0 1-1.5 0V1.75a.25.25 0 0 0-.25-.25h-8.5a.25.25 0 0 0-.25.25m13.274 9.537l-4.557 4.45a.75.75 0 0 1-1.055-.008l-1.943-1.95a.75.75 0 0 1 1.062-1.058l1.419 1.425l4.026-3.932a.75.75 0 1 1 1.048 1.074M4.75 4h4.5a.75.75 0 0 1 0 1.5h-4.5a.75.75 0 0 1 0-1.5M4 7.75A.75.75 0 0 1 4.75 7h2a.75.75 0 0 1 0 1.5h-2A.75.75 0 0 1 4 7.75"
+              />
+            </svg>
+          </div>
+          <h3 class="text-lg font-bold text-slate-600 mb-2">Consolidado</h3>
+          <p class="text-slate-400 text-xs leading-relaxed mb-4">Visualice alineamientos y resúmenes estadísticos consolidados de la campaña actual.</p>
+
+          <span class="inline-flex items-center text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-slate-200 text-slate-500 mt-auto">
+            Próximamente
+          </span>
+        </div>
+      </div>
     </div>
   </div>
 </template>
@@ -86,19 +93,27 @@ import ModuleCardComponent from "@/components/ModuleCardComponent.vue";
 const router = useRouter();
 const MatrixCrossingStore = useMatrixCrossingStore();
 
-
 function iniciarProgramacion() {
   // 1. Borrar todas las variables temporales de localStorage asociadas al asistente
   localStorage.removeItem("selectedVariety");
   localStorage.removeItem("selectedMegaAmbiente");
   localStorage.removeItem("selectedCdCntble");
+  localStorage.removeItem("lastSelectedCdCntble");
   localStorage.removeItem("selectedIdProject");
+  localStorage.removeItem("filtroCaracterIndividual");
   localStorage.removeItem("cruzamientos");
 
-  // Limpiar borradores guardados de sugerencias
+  // Limpiar borradores guardados de sugerencias (incluyendo prefijos sivarcc_ actuales)
   for (let i = 0; i < localStorage.length; i++) {
     const key = localStorage.key(i);
-    if (key && (key.startsWith("suggestion_draft_") || key.startsWith("cruzamientos_draft_"))) {
+    if (
+      key &&
+      (key.startsWith("suggestion_draft_") ||
+        key.startsWith("cruzamientos_draft_") ||
+        key.startsWith("sivarcc_draft_crossings_") ||
+        key.startsWith("sivarcc_step4_selection_") ||
+        key.startsWith("sivarcc_draft_emasculadas_"))
+    ) {
       localStorage.removeItem(key);
       i--; // Disminuir el índice para no saltarse elementos tras remover
     }

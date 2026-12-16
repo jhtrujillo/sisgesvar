@@ -59,6 +59,7 @@
         </div>
       </div>
 
+
       <!-- Ayuda del Índice Combinado -->
       <div v-if="tipoMapaCalor === 'ic'" class="mb-4 mt-2 no-print">
         <button
@@ -99,6 +100,7 @@
           </div>
         </div>
       </div>
+
 
       
       <!-- Pestañas (Tabs) -->
@@ -152,6 +154,22 @@
         <!-- Botones de Acción y Filtro -->
         <div class="flex items-center space-x-2 justify-end">
           <button
+            @click="showFlexibilizarPanel = !showFlexibilizarPanel"
+            class="flex items-center px-3 py-1 text-[11px] font-bold rounded-lg transition-all duration-200 border cursor-pointer"
+            :class="
+              relaxedRules.size > 0
+                ? 'bg-amber-500 border-amber-500 text-white shadow-sm hover:bg-amber-600'
+                : showFlexibilizarPanel
+                  ? 'bg-amber-50 border-amber-300 text-amber-800'
+                  : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+            "
+          >
+            <span>Flexibilizar Filtros</span>
+            <span v-if="relaxedRules.size > 0" class="ml-1.5 px-1.5 py-0.2 bg-white/25 rounded-full text-[10px]">
+              {{ relaxedRules.size }}
+            </span>
+          </button>
+          <button
             @click="isExternalFlowersModalOpen = true"
             class="flex items-center px-3 py-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg shadow-sm transition-all duration-200 cursor-pointer"
           >
@@ -180,6 +198,48 @@
             </svg>
             {{ ocultarInviables ? "Ver Inviables" : "Ocultar Inviables" }}
           </button>
+        </div>
+      </div>
+
+      <!-- Panel de Flexibilización de Filtros -->
+      <div v-if="showFlexibilizarPanel" class="mb-4 p-4 rounded-xl bg-amber-50/70 border border-amber-200 space-y-3">
+        <div class="flex items-center justify-between">
+          <div>
+            <h4 class="text-xs font-bold text-amber-900 uppercase tracking-wide">Flexibilizar Restricciones de Viabilidad</h4>
+            <p class="text-[11px] text-amber-700 mt-0.5">Marca las reglas que deseas ignorar temporalmente para habilitar más cruces en la matriz:</p>
+          </div>
+          <button
+            v-if="relaxedRules.size > 0"
+            type="button"
+            @click="resetRelaxedRules"
+            class="px-2.5 py-1 text-[11px] font-bold text-amber-800 bg-white hover:bg-amber-100 border border-amber-300 rounded-lg transition-colors cursor-pointer"
+          >
+            Restaurar estrictos
+          </button>
+        </div>
+        <div v-if="availableVetoRules.length === 0" class="text-xs text-amber-700">
+          No hay restricciones activas que flexibilizar en esta matriz.
+        </div>
+        <div v-else class="flex flex-wrap gap-2">
+          <label
+            v-for="rule in availableVetoRules"
+            :key="rule.causa"
+            class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer transition-colors"
+            :class="
+              relaxedRules.has(rule.causa)
+                ? 'bg-amber-600 text-white border-amber-600 shadow-sm'
+                : 'bg-white text-slate-700 border-slate-200 hover:border-amber-300'
+            "
+          >
+            <input
+              type="checkbox"
+              :checked="relaxedRules.has(rule.causa)"
+              @change="toggleRelaxedRule(rule.causa)"
+              class="h-3.5 w-3.5 rounded border-slate-300 text-amber-600 focus:ring-amber-500"
+            />
+            <span>{{ rule.causa }}</span>
+            <span class="text-[10px] opacity-75">({{ rule.count }})</span>
+          </label>
         </div>
       </div>
 
@@ -232,7 +292,7 @@
                       v-if="MatrixCrossingStore.matrixCrossingsFilter.viabilidad?.[0]?.[indexCol]?.vm2 !== undefined"
                       class="inline-flex items-center mt-1 px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-50 text-slate-500 border border-slate-100"
                     >
-                      VM: {{ MatrixCrossingStore.matrixCrossingsFilter.viabilidad[0][indexCol].vm2 }}
+                      VM: {{ MatrixCrossingStore.matrixCrossingsFilter.viabilidad[0][indexCol].vm2 ?? "N/D" }}
                     </span>
                     <span class="block text-[9px] text-slate-400 font-semibold mt-0.5 mb-0.5">Polen: {{ flor.polen }} ({{ flor.sxo }}) | Flores: {{ flor.cantidad_flores || 0 }}</span>
                     <button 
@@ -252,7 +312,7 @@
             </thead>
             <tbody class="divide-y divide-slate-100 bg-white">
               <!-- Envoltura <template> para evaluar v-if en el scope correcto de Vue 3 -->
-              <template v-for="(viabilidadRow, indexRow) in MatrixCrossingStore.matrixCrossingsFilter.viabilidad || []" :key="indexRow">
+              <template v-for="(viabilidadRow, indexRow) in viabilidadPaginada" :key="indexRow">
                 <tr v-if="!ocultarInviables || isRowViable(viabilidadRow)" class="hover:bg-slate-50/40 transition-colors">
                   <!-- Celda Madre Fija a la izquierda -->
                   <td
@@ -330,7 +390,31 @@
             </tbody>
           </table>
         </div>
+        <!-- Barra de Paginación de la Matriz -->
+        <div v-if="totalPaginasMatriz > 1" class="flex items-center justify-between px-4 py-2.5 bg-slate-50 border-t border-slate-200 text-xs">
+          <span class="text-slate-600 font-semibold">
+            Mostrando parentales {{ (paginaMatriz - 1) * filasPorPaginaMatriz + 1 }} a {{ Math.min(paginaMatriz * filasPorPaginaMatriz, filasFiltradasMatriz.length) }} de {{ filasFiltradasMatriz.length }}
+          </span>
+          <div class="flex items-center space-x-2">
+            <button
+              @click="paginaMatriz--"
+              :disabled="paginaMatriz <= 1"
+              class="px-2.5 py-1 rounded border bg-white text-slate-700 font-bold disabled:opacity-40 cursor-pointer hover:bg-slate-100 transition-colors"
+            >
+              Anterior
+            </button>
+            <span class="font-bold text-slate-700">Página {{ paginaMatriz }} de {{ totalPaginasMatriz }}</span>
+            <button
+              @click="paginaMatriz++"
+              :disabled="paginaMatriz >= totalPaginasMatriz"
+              class="px-2.5 py-1 rounded border bg-white text-slate-700 font-bold disabled:opacity-40 cursor-pointer hover:bg-slate-100 transition-colors"
+            >
+              Siguiente
+            </button>
+          </div>
+        </div>
       </div>
+
     </div>
 
     
@@ -391,6 +475,7 @@
           </table>
         </div>
       </div>
+
       <!-- Fin Contenido Estadisticas -->
 
     <!-- Botones de Navegación -->
@@ -403,10 +488,15 @@
       </div>
       <button
         @click="submitCruzamientos"
-        class="flex items-center px-5 py-2 text-xs font-bold text-white bg-cenicana hover:bg-cenicana-800 rounded-xl shadow-md transition-all duration-200"
+        :disabled="isNavigating"
+        class="flex items-center px-5 py-2 text-xs font-bold text-white bg-cenicana hover:bg-cenicana-800 disabled:opacity-75 disabled:cursor-wait rounded-xl shadow-md transition-all duration-200 cursor-pointer"
       >
-        Programar Cruzamientos
-        <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5 ml-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+        <svg v-if="isNavigating" class="animate-spin -ml-1 mr-2 h-3.5 w-3.5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+          <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+        </svg>
+        <span>{{ isNavigating ? "Preparando sugerencias..." : "Programar Cruzamientos" }}</span>
+        <svg v-if="!isNavigating" xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5 ml-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
           <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
         </svg>
       </button>
@@ -477,6 +567,7 @@
           </div>
         </div>
       </div>
+
     </div>
 </div>
 </template>
@@ -588,22 +679,35 @@ const recalculateMatrixViability = () => {
 
       // Restablecer el veto primero, borrando vetos previos inyectados por emasculacion o desemasculacion
       if (cell.causa_veto) {
-        cell.causa_veto = cell.causa_veto.replace(/\s*\|?\s*Incompatibilidad de sexo \(Ambos son Macho\)/, '');
-        cell.causa_veto = cell.causa_veto.replace(/\s*\|?\s*Incompatibilidad de sexo \(Ambas son Hembra\)/, '');
-        if (cell.causa_veto === 'Incompatibilidad de sexo (Ambos son Macho)' || cell.causa_veto === 'Incompatibilidad de sexo (Ambas son Hembra)' || cell.causa_veto === 'Cruce viable') {
-           cell.causa_veto = '';
+        cell.causa_veto = cell.causa_veto.replace(/\s*\|?\s*Incompatibilidad de sexo \(Ambos son Macho\)/g, '');
+        cell.causa_veto = cell.causa_veto.replace(/\s*\|?\s*Incompatibilidad de sexo \(Amb[oa]s son Hembra\)/g, '');
+        cell.causa_veto = cell.causa_veto.replace(/^[\s|]+|[\s|]+$/g, '');
+        if (
+          cell.causa_veto === 'Incompatibilidad de sexo (Ambos son Macho)' ||
+          cell.causa_veto === 'Incompatibilidad de sexo (Ambos son Hembra)' ||
+          cell.causa_veto === 'Incompatibilidad de sexo (Ambas son Hembra)' ||
+          cell.causa_veto === 'Cruce viable'
+        ) {
+          cell.causa_veto = '';
         }
       }
 
-      // Re-aplicar vetos
-      if (motherSex === 'Macho' && fatherSex === 'Macho') {
+      // Re-aplicar vetos (respetando siempre autogamia en la diagonal)
+      if (cell.varA === cell.varB) {
+        cell.viabilidad = false;
+        cell.emasculado = false;
+      } else if (motherSex === 'Macho' && fatherSex === 'Macho') {
          cell.viabilidad = false;
          cell.emasculado = false;
          cell.causa_veto = (cell.causa_veto && cell.causa_veto !== '' ? cell.causa_veto + ' | ' : '') + 'Incompatibilidad de sexo (Ambos son Macho)';
       } else if (motherSex === 'Hembra' && fatherSex === 'Hembra') {
          cell.viabilidad = false;
          cell.emasculado = false;
-         cell.causa_veto = (cell.causa_veto && cell.causa_veto !== '' ? cell.causa_veto + ' | ' : '') + 'Incompatibilidad de sexo (Ambas son Hembra)';
+         cell.causa_veto = (cell.causa_veto && cell.causa_veto !== '' ? cell.causa_veto + ' | ' : '') + 'Incompatibilidad de sexo (Ambos son Hembra)';
+      } else if (motherSex === 'Macho' && fatherSex === 'Hembra') {
+         cell.viabilidad = false;
+         cell.emasculado = false;
+         cell.causa_veto = (cell.causa_veto && cell.causa_veto !== '' ? cell.causa_veto + ' | ' : '') + 'Incompatibilidad de sexo (Ambos son Macho)';
       } else {
          if (!cell.causa_veto || cell.causa_veto.trim() === '') {
             cell.viabilidad = true;
@@ -622,60 +726,39 @@ const recalculateMatrixViability = () => {
 
 
 
-const confirmEmasculateAction = (targetVar = null) => {
-  if (!emasculateTargetCar.value && typeof confirmGlobalEmasculate === 'function') {
+const confirmEmasculateAction = (targetVar: string | null = null) => {
+  if (!emasculateTargetCar.value) {
     return confirmGlobalEmasculate();
   }
 
   if (emasculateTargetCar.value) {
     let carToActivate = emasculateTargetCar.value;
-    
-    // Si eligieron al Padre (Columna) en lugar de la Madre (Fila), activamos la celda recíproca
-    
-    if (typeof emasculadasLocales !== 'undefined') {
+
+    if (targetVar) {
       emasculadasLocales.value.add(targetVar);
       localStorage.setItem(emasculadasKey.value, JSON.stringify(Array.from(emasculadasLocales.value)));
     }
-    if (typeof emasculatedVarieties !== 'undefined') {
-      emasculatedVarieties.value.add(targetVar);
-      localStorage.setItem(emasculadasKey.value, JSON.stringify(Array.from(emasculatedVarieties.value)));
-    }
+
+    // Si eligieron al Padre (Columna) en lugar de la Madre (Fila), activamos la celda recíproca
     if (targetVar === carToActivate.varB) {
-       let found = false;
-       
-       if (typeof viabilidadesMatriz !== 'undefined') {
-         const rows = viabilidadesMatriz.value || [];
-         for (const row of rows) {
-           if (row && Array.isArray(row)) {
-             for (const cell of row) {
-               if (cell && cell.varA === carToActivate.varB && cell.varB === carToActivate.varA) {
-                 carToActivate = cell;
-                 found = true;
-                 break;
-               }
-             }
-           }
-           if (found) break;
-         }
-       } else if (typeof MatrixCrossingStore !== 'undefined') {
-         const viabilidades = MatrixCrossingStore.matrixCrossingsFilter.viabilidad || [];
-         for (const row of viabilidades) {
-           if (row && Array.isArray(row)) {
-             for (const cell of row) {
-               if (cell && cell.varA === carToActivate.varB && cell.varB === carToActivate.varA) {
-                 carToActivate = cell;
-                 found = true;
-                 break;
-               }
-             }
-           }
-           if (found) break;
-         }
-       }
-       
-       if (found) {
-         toast.success(`Cruce recíproco activado: ${carToActivate.varA} (Hembra) x ${carToActivate.varB} (Macho)`);
-       }
+      let found = false;
+      const viabilidades = MatrixCrossingStore.matrixCrossingsFilter.viabilidad || [];
+      for (const row of viabilidades) {
+        if (row && Array.isArray(row)) {
+          for (const cell of row) {
+            if (cell && cell.varA === carToActivate.varB && cell.varB === carToActivate.varA) {
+              carToActivate = cell;
+              found = true;
+              break;
+            }
+          }
+        }
+        if (found) break;
+      }
+
+      if (found) {
+        toast.success(`Cruce recíproco activado: ${carToActivate.varA} (Hembra) x ${carToActivate.varB} (Macho)`);
+      }
     }
 
     carToActivate.emasculado = true;
@@ -684,39 +767,24 @@ const confirmEmasculateAction = (targetVar = null) => {
       carToActivate.flores_madre = 1;
       carToActivate.flores_padre = 1;
     }
-    
+
     // Save draft
-    if (typeof draftKey !== 'undefined') {
-       const savedState = [];
-       if (typeof viabilidadesMatriz !== 'undefined') {
-         const rows = viabilidadesMatriz.value || [];
-         rows.forEach((row) => {
-           if (row && Array.isArray(row)) {
-             row.forEach((c) => {
-               if (c && c.varA && c.varB) {
-                 savedState.push({ varA: c.varA.trim(), varB: c.varB.trim(), viabilidad: !!c.viabilidad, emasculado: !!c.emasculado });
-               }
-             });
-           }
-         });
-       } else if (typeof MatrixCrossingStore !== 'undefined') {
-         const viabilidades = MatrixCrossingStore.matrixCrossingsFilter.viabilidad || [];
-         viabilidades.forEach((row) => {
-           if (row && Array.isArray(row)) {
-             row.forEach((c) => {
-               if (c && c.varA && c.varB) {
-                 savedState.push({ varA: c.varA.trim(), varB: c.varB.trim(), viabilidad: !!c.viabilidad, emasculado: !!c.emasculado });
-               }
-             });
-           }
-         });
-       }
-       localStorage.setItem(draftKey.value, JSON.stringify(savedState));
-    }
+    const savedState: Array<{ varA: string; varB: string; viabilidad: boolean; emasculado: boolean }> = [];
+    const viabilidades = MatrixCrossingStore.matrixCrossingsFilter.viabilidad || [];
+    viabilidades.forEach((row: any[]) => {
+      if (row && Array.isArray(row)) {
+        row.forEach((c: any) => {
+          if (c && c.varA && c.varB) {
+            savedState.push({ varA: c.varA.trim(), varB: c.varB.trim(), viabilidad: !!c.viabilidad, emasculado: !!c.emasculado });
+          }
+        });
+      }
+    });
+    localStorage.setItem(draftKey.value, JSON.stringify(savedState));
   }
   showEmasculateModal.value = false;
   emasculateTargetCar.value = null;
-  if (typeof recalculateMatrixViability === 'function') recalculateMatrixViability();
+  recalculateMatrixViability();
 };
 
 const cancelEmasculateAction = () => {
@@ -732,7 +800,7 @@ const router = useRouter();
 const selectedVariety = ref("");
 const selectedMegaAmbiente = ref("");
 const selectedCdCntble = ref("");
-const ocultarInviables = ref(false); // Vista compacta limpia por defecto
+const ocultarInviables = ref(true); // Vista compacta limpia por defecto (Madres en filas x Padres en columnas)
 const isLoading = ref(false);
 const showICHelp = ref(false);
 const tipoMapaCalor = ref("");
@@ -743,10 +811,10 @@ const statsResumen = computed(() => {
   let totalCruces = 0;
   let totalViables = 0;
   let totalInviables = 0;
-  const causasCount = {};
+  const causasCount: Record<string, number> = {};
 
-  viabilidad.forEach(row => {
-    row.forEach(car => {
+  viabilidad.forEach((row: any[]) => {
+    row.forEach((car: any) => {
       if (!car || !car.varA || !car.varB) return;
       totalCruces++;
       if (car.viabilidad) {
@@ -757,7 +825,7 @@ const statsResumen = computed(() => {
         if (causa.startsWith(" | ")) causa = causa.substring(3);
         if (causa.endsWith(" | ")) causa = causa.substring(0, causa.length - 3);
         const causas = causa.split(" | ");
-        causas.forEach(c => {
+        causas.forEach((c: string) => {
           const clean = c.trim();
           if (!clean) return;
           if (!causasCount[clean]) causasCount[clean] = 0;
@@ -780,20 +848,151 @@ const statsResumen = computed(() => {
   };
 });
 
+// State for Flexibilizar Filtros
+const showFlexibilizarPanel = ref(false);
+const relaxedRules = ref<Set<string>>(new Set());
+
+const availableVetoRules = computed(() => {
+  const viabilidad = MatrixCrossingStore.matrixCrossingsFilter.viabilidad;
+  if (!viabilidad || !Array.isArray(viabilidad)) return [];
+  const counts: Record<string, number> = {};
+  viabilidad.forEach((row: any) => {
+    row.forEach((car: any) => {
+      if (!car || !car.varA || !car.varB) return;
+      const origV = car._orig_viabilidad !== undefined ? car._orig_viabilidad : car.viabilidad;
+      const origC = car._orig_causa !== undefined ? car._orig_causa : car.causa_veto;
+      if (origV || !origC) return;
+      origC.split(" | ").forEach((c: string) => {
+        const clean = c.trim();
+        if (!clean) return;
+        counts[clean] = (counts[clean] || 0) + 1;
+      });
+    });
+  });
+  return Object.entries(counts)
+    .map(([causa, count]) => ({ causa, count }))
+    .sort((a, b) => b.count - a.count);
+});
+
+const applyRelaxedRules = () => {
+  const viabilidad = MatrixCrossingStore.matrixCrossingsFilter.viabilidad;
+  if (!viabilidad || !Array.isArray(viabilidad)) return;
+  viabilidad.forEach((row: any) => {
+    row.forEach((car: any) => {
+      if (!car) return;
+      if (car._orig_viabilidad === undefined) {
+        car._orig_viabilidad = !!car.viabilidad;
+        car._orig_causa = car.causa_veto || "";
+      }
+      if (car._orig_viabilidad) return;
+      const remaining = String(car._orig_causa || "")
+        .split(" | ")
+        .map((s: string) => s.trim())
+        .filter((s: string) => s && !relaxedRules.value.has(s));
+      if (remaining.length === 0) {
+        car.viabilidad = true;
+        car.causa_veto = "";
+      } else {
+        car.viabilidad = false;
+        car.causa_veto = remaining.join(" | ");
+      }
+    });
+  });
+};
+
+const toggleRelaxedRule = (causa: string) => {
+  const next = new Set(relaxedRules.value);
+  if (next.has(causa)) next.delete(causa);
+  else next.add(causa);
+  relaxedRules.value = next;
+  applyRelaxedRules();
+};
+
+const resetRelaxedRules = () => {
+  relaxedRules.value = new Set();
+  applyRelaxedRules();
+};
+
 // State for ExternalFlowersModal
 const isExternalFlowersModalOpen = ref(false);
 
+const restoreMatrixLocalState = (activeProj: string, activeAmb: string) => {
+  // 1. Restaurar variedades emasculadas antes de aplicar el borrador de celdas
+  emasculadasLocales.value.clear();
+  emasculadasOriginalData.value.clear();
+  const storedEmasc = localStorage.getItem(`sivarcc_draft_emasculadas_${activeProj}_${activeAmb}`);
+  if (storedEmasc) {
+    try {
+      const parsedEmasc = JSON.parse(storedEmasc);
+      if (Array.isArray(parsedEmasc) && parsedEmasc.length > 0) {
+        const flores = MatrixCrossingStore.matrixCrossingsFilter.flores || [];
+        parsedEmasc.forEach((varName: string) => {
+          if (!varName) return;
+          emasculadasLocales.value.add(varName);
+          const flor = flores.find((f: any) => f.vrdad === varName);
+          if (flor) {
+            emasculadasOriginalData.value.set(varName, { polen: flor.polen, sxo: flor.sxo });
+            flor.polen = 0;
+            flor.sxo = "Hembra";
+          }
+        });
+        recalculateMatrixViability();
+      }
+    } catch (e) {
+      console.warn("No se pudo restaurar borrador de emasculadas:", e);
+    }
+  }
+
+  // 2. Reaplicar reglas flexibilizadas si el usuario tenía alguna activa
+  if (relaxedRules.value.size > 0) {
+    applyRelaxedRules();
+  }
+
+  // 3. Restaurar el borrador en O(N^2) usando Map
+  const storedDraft = localStorage.getItem(`sivarcc_draft_crossings_${activeProj}_${activeAmb}`);
+  if (storedDraft) {
+    try {
+      const savedState = JSON.parse(storedDraft);
+      const draftMap = new Map<string, any>();
+      if (Array.isArray(savedState)) {
+        savedState.forEach((d: any) => {
+          if (d && d.varA && d.varB) {
+            draftMap.set(`${d.varA.trim()}|${d.varB.trim()}`, d);
+          }
+        });
+      }
+      const viabilidades = MatrixCrossingStore.matrixCrossingsFilter.viabilidad || [];
+      viabilidades.forEach((row: any) => {
+        row.forEach((car: any) => {
+          if (car && car.varA && car.varB) {
+            const match = draftMap.get(`${car.varA.trim()}|${car.varB.trim()}`);
+            if (match) {
+              const sexConflict = car.causa_veto && car.causa_veto.includes("Incompatibilidad de sexo") && !match.emasculado;
+              if (!sexConflict) {
+                car.viabilidad = match.viabilidad;
+              }
+            }
+          }
+        });
+      });
+    } catch (e) {
+      console.warn("No se pudo restaurar borrador de matriz:", e);
+    }
+  }
+};
+
 const handleFlowerAssigned = async () => {
-  const activeProj = selectedCdCntble.value || localStorage.getItem("lastSelectedCdCntble") || localStorage.getItem("selectedCdCntble") || "010105";
+  const activeProj = localStorage.getItem("step1CdCntble") || selectedCdCntble.value || localStorage.getItem("lastSelectedCdCntble") || localStorage.getItem("selectedCdCntble") || "010105";
   const activeAmb = selectedMegaAmbiente.value || localStorage.getItem("selectedMegaAmbiente") || "Semiseco";
   const activeVar = selectedVariety.value || localStorage.getItem("selectedVariety") || "";
 
   if (activeProj && activeVar) {
     isLoading.value = true;
     try {
-            const caracterFiltro = localStorage.getItem("filtroCaracterIndividual");
+      const caracterFiltro = localStorage.getItem("filtroCaracterIndividual");
       const pondProj = localStorage.getItem("selectedCdCntble") || "General";
       await MatrixCrossingStore.getMatrixCrossingList(activeProj, pondProj, activeVar, activeAmb, caracterFiltro);
+      restoreMatrixLocalState(activeProj, activeAmb);
     } catch (error) {
       console.error("Error al recargar matriz tras asignar flor:", error);
     } finally {
@@ -807,9 +1006,9 @@ const isDrawerOpen = ref(false);
 const selectedVarietyForDrawer = ref("");
 
 const getRowVm = (row: any[]) => {
-  if (!row || row.length === 0) return "0";
-  const validCell = row.find((cell) => cell && cell.vm !== 1 && cell.vm !== "1" && cell.vm !== 0 && cell.vm !== "0");
-  return validCell ? validCell.vm : row[0]?.vm || "0";
+  if (!row || row.length === 0) return "N/D";
+  const validCell = row.find((cell) => cell && cell.vm !== null && cell.vm !== undefined && cell.vm !== "");
+  return validCell ? validCell.vm : "N/D";
 };
 
 const openVarietyProfile = (name: string) => {
@@ -848,7 +1047,7 @@ onMounted(() => {
     selectedMegaAmbiente.value = storedMegaAmbiente;
   }
 
-  const storedCdCntble = localStorage.getItem("selectedCdCntble");
+  const storedCdCntble = localStorage.getItem("step1CdCntble") || localStorage.getItem("lastSelectedCdCntble") || localStorage.getItem("selectedCdCntble");
   if (storedCdCntble) {
     selectedCdCntble.value = storedCdCntble;
   }
@@ -857,32 +1056,20 @@ onMounted(() => {
 
 // Watch para recargar los datos al cambiar los filtros con indicador de carga
 watch([selectedMegaAmbiente, selectedCdCntble, selectedVariety], async ([newMegaAmbiente, newCdCntble, newVariety]) => {
-  const activeProj = newCdCntble || localStorage.getItem("lastSelectedCdCntble") || localStorage.getItem("selectedCdCntble") || "010105";
+  const activeProj = localStorage.getItem("step1CdCntble") || newCdCntble || localStorage.getItem("lastSelectedCdCntble") || localStorage.getItem("selectedCdCntble") || "010105";
   const activeAmb = newMegaAmbiente || localStorage.getItem("selectedMegaAmbiente") || "Semiseco";
 
   if ((newMegaAmbiente || newCdCntble) && newVariety) {
     isLoading.value = true;
+    relaxedRules.value = new Set();
+    showFlexibilizarPanel.value = false;
+    sessionStorage.removeItem("sivarcc_relaxed_rules");
     try {
-            const caracterFiltro = localStorage.getItem("filtroCaracterIndividual");
+      const caracterFiltro = localStorage.getItem("filtroCaracterIndividual");
       const pondProj = localStorage.getItem("selectedCdCntble") || "General";
       await MatrixCrossingStore.getMatrixCrossingList(activeProj, pondProj, newVariety, activeAmb, caracterFiltro);
 
-      // Restaurar el borrador para sincronizar Step 2 y Step 3 en ambas direcciones
-      const storedDraft = localStorage.getItem(`sivarcc_draft_crossings_${activeProj}_${activeAmb}`);
-      if (storedDraft) {
-        const savedState = JSON.parse(storedDraft);
-        const viabilidades = MatrixCrossingStore.matrixCrossingsFilter.viabilidad || [];
-        viabilidades.forEach((row: any) => {
-          row.forEach((car: any) => {
-            if (car && car.varA && car.varB) {
-              const match = savedState.find((d: any) => d.varA === car.varA.trim() && d.varB === car.varB.trim());
-              if (match) {
-                car.viabilidad = match.viabilidad;
-              }
-            }
-          });
-        });
-      }
+      restoreMatrixLocalState(activeProj, activeAmb);
 
     } catch (error) {
       console.error("Error al cargar la matriz de cruzamientos:", error);
@@ -926,16 +1113,60 @@ watch(
   { immediate: true }
 );
 
-// Helper para verificar si un índice de columna (Padre) tiene al menos un cruce viable
-const isColumnViable = (indexCol: number) => {
+// Mapa O(1) de columnas viables para evitar millones de iteraciones en cada renderizado
+const viableColumnsFlags = computed<boolean[]>(() => {
   const viabilidad = MatrixCrossingStore.matrixCrossingsFilter.viabilidad || [];
-  return viabilidad.some((row: any) => row[indexCol]?.viabilidad);
+  if (viabilidad.length === 0) return [];
+  const colCount = viabilidad[0]?.length || 0;
+  const flags = new Array<boolean>(colCount).fill(false);
+  for (let r = 0; r < viabilidad.length; r++) {
+    const row = viabilidad[r];
+    if (!row) continue;
+    for (let c = 0; c < colCount; c++) {
+      if (!flags[c] && row[c]?.viabilidad) {
+        flags[c] = true;
+      }
+    }
+  }
+  return flags;
+});
+
+// Helper O(1) para verificar si un índice de columna (Padre) tiene al menos un cruce viable
+const isColumnViable = (indexCol: number) => {
+  return !!viableColumnsFlags.value[indexCol];
 };
 
 // Helper para verificar si una fila (Madre) tiene al menos un cruce viable
 const isRowViable = (viabilidadRow: any[]) => {
   return viabilidadRow.some((car: any) => car?.viabilidad);
 };
+
+// Paginación de filas en la Matriz del Paso 3 (evita colapso del DOM al entrar y salir)
+const paginaMatriz = ref(1);
+const filasPorPaginaMatriz = ref(20);
+const isNavigating = ref(false);
+
+const filasFiltradasMatriz = computed(() => {
+  const rows = MatrixCrossingStore.matrixCrossingsFilter.viabilidad || [];
+  if (!ocultarInviables.value) return rows;
+  return rows.filter((row: any) => isRowViable(row));
+});
+
+const totalPaginasMatriz = computed(() => {
+  return Math.ceil(filasFiltradasMatriz.value.length / filasPorPaginaMatriz.value) || 1;
+});
+
+watch(ocultarInviables, () => {
+  paginaMatriz.value = 1;
+});
+
+const viabilidadPaginada = computed(() => {
+  if (isNavigating.value) return [];
+  const rows = filasFiltradasMatriz.value;
+  if (rows.length <= filasPorPaginaMatriz.value) return rows;
+  const start = (paginaMatriz.value - 1) * filasPorPaginaMatriz.value;
+  return rows.slice(start, start + filasPorPaginaMatriz.value);
+});
 
 // Función para obtener la distancia entre dos variables
 const getDistancia = (varA: string, varB: string) => {
@@ -967,7 +1198,7 @@ const toggleCruzamiento = (car: any, event: Event) => {
 
 
   // Recolectar todos los cruces para guardarlos en el borrador exacto
-  const savedState: Array<{ varA: string; varB: string; viabilidad: boolean }> = [];
+  const savedState: Array<{ varA: string; varB: string; viabilidad: boolean; emasculado?: boolean }> = [];
   const viabilidades = MatrixCrossingStore.matrixCrossingsFilter.viabilidad || [];
   viabilidades.forEach((row: any) => {
     row.forEach((c: any) => {
@@ -977,13 +1208,21 @@ const toggleCruzamiento = (car: any, event: Event) => {
     });
   });
 
-  // Guardar en localStorage para que el Paso 3 lo recupere
+  // Guardar en localStorage para que el Paso 4 lo recupere
   localStorage.setItem(draftKey.value, JSON.stringify(savedState));
 
 };
 
-// Función para enviar los cruzamientos y pasar al siguiente paso
-const submitCruzamientos = () => {
+// Función para enviar los cruzamientos y pasar al siguiente paso con feedback visual inmediato y auto-optimización
+const submitCruzamientos = async () => {
+  if (isNavigating.value) return;
+  isNavigating.value = true;
+  // Indicar al Paso 4 que viene desde Paso 3 para ejecutar la selección óptima de las mejores cruzas automáticamente
+  sessionStorage.setItem("sivarcc_run_auto_optimize", "1");
+  sessionStorage.setItem("sivarcc_relaxed_rules", JSON.stringify(Array.from(relaxedRules.value)));
+  localStorage.removeItem(`sivarcc_step4_selection_${selectedCdCntble.value}_${selectedMegaAmbiente.value}`);
+  // Permite pintar inmediatamente el estado de carga y vaciar la tabla antes del cambio de ruta
+  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   router.push({ name: "crossing_suggestion_per_project.show" });
 };
 </script>

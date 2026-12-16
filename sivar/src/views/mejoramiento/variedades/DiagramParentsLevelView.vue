@@ -101,7 +101,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, computed, watch } from "vue";
+import { ref, onMounted, onUnmounted, computed, watch } from "vue";
 import { useVarietyStore } from "@/stores/variety";
 import { useParentsLevelStore } from "@/stores/parentslevel";
 import BackButton from "@/components/BackButton.vue";
@@ -126,17 +126,33 @@ const maxDepth = ref(3);
 let chartRoot: am5.Root | null = null;
 let currentChartData: any = null;
 let currentSeries: am5hierarchy.Tree | null = null;
+let blurTimer: ReturnType<typeof setTimeout> | null = null;
+let chartRenderTimer: ReturnType<typeof setTimeout> | null = null;
+
+const disposeChart = () => {
+  if (chartRenderTimer) {
+    clearTimeout(chartRenderTimer);
+    chartRenderTimer = null;
+  }
+  if (chartRoot) {
+    chartRoot.dispose();
+    chartRoot = null;
+  }
+  currentSeries = null;
+};
 
 const filteredVarieties = computed(() => {
   const query = searchQuery.value.toLowerCase().trim();
-  if (!query) return varietyStore.Variety;
-  return varietyStore.Variety.filter((v: any) => 
-    v.nm_vrdad.toLowerCase().includes(query)
+  const list = Array.isArray(varietyStore.Variety) ? varietyStore.Variety : [];
+  if (!query) return list;
+  return list.filter((v: any) =>
+    String(v?.nm_vrdad || "").toLowerCase().includes(query)
   );
 });
 
 const onBlurInput = () => {
-  setTimeout(() => {
+  if (blurTimer) clearTimeout(blurTimer);
+  blurTimer = setTimeout(() => {
     showDropdown.value = false;
   }, 150);
 };
@@ -170,6 +186,14 @@ onMounted(async () => {
   await varietyStore.getVariety();
 });
 
+onUnmounted(() => {
+  if (blurTimer) {
+    clearTimeout(blurTimer);
+    blurTimer = null;
+  }
+  disposeChart();
+});
+
 const getColorForType = (type: string, isRoot: boolean) => {
   if (isRoot) return am5.color(0x5b21b6); // Violeta corporativo (Base)
   const t = type?.toLowerCase() || '';
@@ -201,16 +225,15 @@ watch(selectedVariety, async (newVariety) => {
         const filteredData = prepareTreeItemsForAmCharts(topLevel, true);
         filteredInfo.value = [filteredData];
         currentChartData = filteredData;
-        setTimeout(() => {
+        if (chartRenderTimer) clearTimeout(chartRenderTimer);
+        chartRenderTimer = setTimeout(() => {
+          chartRenderTimer = null;
           generateChart(filteredData);
         }, 50); // Pequeño retraso para que el div exista en el DOM
       } else {
         filteredInfo.value = [];
         currentChartData = null;
-        if (chartRoot) {
-          chartRoot.dispose();
-          chartRoot = null;
-        }
+        disposeChart();
       }
     } finally {
       isLoading.value = false;
@@ -219,9 +242,7 @@ watch(selectedVariety, async (newVariety) => {
 });
 
 const generateChart = (data: any) => {
-  if (chartRoot) {
-    chartRoot.dispose();
-  }
+  disposeChart();
 
   // Verificar que el div exista
   const chartDiv = document.getElementById("chartdiv");

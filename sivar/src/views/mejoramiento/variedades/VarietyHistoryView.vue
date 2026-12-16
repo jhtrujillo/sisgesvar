@@ -64,7 +64,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, watch, type Ref } from "vue";
+import { ref, computed, onMounted, watch, type Ref } from "vue";
 import { useVarietyStore } from "@/stores/variety";
 import { useVarietyHistoryStore } from "@/stores/varietyhistory";
 
@@ -79,7 +79,7 @@ const varietyHistoryStore = useVarietyHistoryStore();
 const selectedVariety: Ref<string | null> = ref(null);
 const selectedState: Ref<number | null> = ref(null);
 const selectedType: Ref<number | null> = ref(null);
-const dataListVariedades = varietyStore.Variety;
+const dataListVariedades = computed(() => varietyStore.Variety);
 const columnValueVariedades = "nm_vrdad";
 const columnToShowVariedades = "nm_vrdad";
 const states = [
@@ -100,16 +100,9 @@ onMounted(async (): Promise<void> => {
   await varietyStore.getVariety();
 });
 
-watch([selectedVariety, selectedState, selectedType], async ([selectedVariety, selectedState, selectedType]) => {
-  if (selectedVariety && selectedState !== null && selectedType !== null) {
-    const variety = selectedVariety;
-    console.log(variety);
-    const state = selectedState;
-    console.log(state);
-    const type = selectedType;
-    console.log(type);
+watch([selectedVariety, selectedState, selectedType], async ([variety, state, type]) => {
+  if (variety && state !== null && type !== null) {
     await varietyHistoryStore.getVarietyHistory(variety, state, type);
-    console.log(varietyHistoryStore.varietyHistory);
   }
 });
 const columnsInfo: Array<Column> = [

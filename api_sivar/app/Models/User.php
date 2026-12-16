@@ -63,9 +63,7 @@ class User extends Authenticatable implements JWTSubject, AuthenticatableContrac
         if ($hasEditor) {
             return 'LIDER';
         }
-
-        // Por defecto, rol JEFE (mantiene comportamiento anterior)
-        return 'JEFE';
+        return 'USUARIO';
     }
 
     /**
@@ -121,7 +119,7 @@ class User extends Authenticatable implements JWTSubject, AuthenticatableContrac
      *
      * @var array
      */
-    protected $hidden = [];
+    protected $hidden = ['clve'];
 
     /**
      * The attributes that should be cast to native types.

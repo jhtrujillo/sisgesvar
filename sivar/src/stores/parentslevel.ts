@@ -14,6 +14,7 @@ export const useParentsLevelStore = defineStore(
      * @returns Promise<void>
      */
     const getParentsLevelDiagram = async (variety: string): Promise<void> => {
+      ParentsLevel.value = [];
       try {
         const result = await ParentsService.getParentsLevel(variety);
 
@@ -21,6 +22,7 @@ export const useParentsLevelStore = defineStore(
           ParentsLevel.value = result.data;
         }
       } catch (error) {
+        ParentsLevel.value = [];
         console.error("Error al consultar el historial de variedades:", error);
       }
     };

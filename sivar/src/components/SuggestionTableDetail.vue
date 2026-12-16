@@ -67,7 +67,7 @@
               <span class="w-2 h-2 rounded-full flex-shrink-0" :class="Number(row?.[0]?.polen) <= 20 ? 'bg-pink-400' : 'bg-slate-400'"></span>
               Polen: {{ row[0]?.polen ? row[0]?.polen + "%" : "N/A" }}
             </span>
-            <span class="bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded text-[10px] font-bold">Disp: {{ getDisp(row[0]?.varA) }}</span>
+            <span class="bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded text-[10px] font-bold">Disp: {{ getDisp(row[0]?.varA, true) }}</span>
           </div>
         </div>
         <div v-if="females.length === 0" class="text-center py-10 text-slate-400 text-xs">No hay hembras disponibles</div>
@@ -195,7 +195,7 @@
                     <span class="inline-block px-2 py-0.5 rounded-full font-black text-[11px]" :class="getIcBadge(cell)">{{ getIcValue(cell) }}</span>
                   </td>
                   <td class="px-3 py-2.5 text-center font-semibold" :class="getRowTextSub(cell)">{{ cell.polen2 }}%</td>
-                  <td class="px-3 py-2.5 text-center font-semibold" :class="getRowTextSub(cell)">{{ getDisp(cell.varB) }}</td>
+                  <td class="px-3 py-2.5 text-center font-semibold" :class="getRowTextSub(cell)">{{ getDisp(cell.varB, false) }}</td>
                   <td class="px-3 py-2.5 text-center">
                     <div class="flex items-center justify-center gap-1.5">
                       <!-- Botón Ajuste Flores -->
@@ -257,7 +257,7 @@
                       </div>
                       <div class="flex flex-col gap-0.5">
                         <span class="text-slate-400 font-bold uppercase tracking-wider text-[10px]">Disponibilidad</span
-                        ><span class="font-black text-slate-800">{{ getDisp(cell.varB) }}</span>
+                        ><span class="font-black text-slate-800">{{ getDisp(cell.varB, false) }}</span>
                       </div>
                       <div class="flex flex-col gap-0.5">
                         <span class="text-slate-400 font-bold uppercase tracking-wider text-[10px]">Estado</span
@@ -361,9 +361,9 @@ const props = defineProps<{
   sortedMales: any[];
   ocultarRiesgos: boolean;
   tipoMapaCalor: string;
-  getDisp: (varName: string) => number | string;
+  getDisp: (varName: string, isMadre?: boolean) => number | string;
   getDistanciaLocal: (varA: string, varB: string) => string | number;
-  getIndiceCombinadoLocal: (varA: string, varB: string, vm: string | number) => number;
+  getIndiceCombinadoLocal: (varA: string, varB: string, vmA?: string | number | null, vmB?: string | number | null) => number;
 }>();
 
 const emit = defineEmits(["select-female", "toggle-cross", "toggle-riesgos", "open-flower-modal"]);
@@ -406,7 +406,7 @@ watch(searchMaleQuery, () => {
 });
 
 const getIcValue = (cell: any): number => {
-  const ic = props.getIndiceCombinadoLocal(cell.varA, cell.varB, cell.vm2);
+  const ic = props.getIndiceCombinadoLocal(cell.varA, cell.varB, cell.vm, cell.vm2);
   return isNaN(ic) ? 0 : Math.round(ic);
 };
 
@@ -433,8 +433,8 @@ const filteredSortedMales = computed(() => {
       vA = Number(a.polen2) || 0;
       vB = Number(b.polen2) || 0;
     } else if (sortCol.value === "disp") {
-      vA = Number(props.getDisp(a.varB)) || 0;
-      vB = Number(props.getDisp(b.varB)) || 0;
+      vA = Number(props.getDisp(a.varB, false)) || 0;
+      vB = Number(props.getDisp(b.varB, false)) || 0;
     }
     return sortAsc.value ? vA - vB : vB - vA;
   });

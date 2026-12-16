@@ -495,7 +495,7 @@ const formatCatName = (cat) => {
                             Operación Crítica E Irreversible
                         </h5>
                         <p class="text-xs leading-relaxed text-red-700 font-medium">
-                            Al proceder, el motor de SIVAR re-mapeará **los {{ getUsageCount(sourceItem) }} ensayos históricos** que utilizaban la llave eliminada, asignándoles la nueva llave oficial elegida arriba en una transacción segura.
+                            Al proceder, el motor de SIVAR re-mapeará <strong>los {{ getUsageCount(sourceItem) }} ensayos históricos</strong> que utilizaban la llave eliminada, asignándoles la nueva llave oficial elegida arriba en una transacción segura.
                         </p>
                     </div>
 

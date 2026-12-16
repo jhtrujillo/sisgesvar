@@ -9,6 +9,8 @@ import { useUserStore } from "@/stores/user";
 axios.defaults.xsrfHeaderName = "X-CSRFToken";
 axios.defaults.xsrfCookieName = "csrftoken";
 
+let refreshTokenPromise: Promise<string> | null = null;
+
 axios.interceptors.response.use(
   function (response) {
     return response;
@@ -16,30 +18,65 @@ axios.interceptors.response.use(
   async function (error) {
     const userStore = useUserStore();
     const originalRequest = error.config;
+    const reqUrl = String(originalRequest?.url || "");
 
-    if (error.response && error.response.status === 401 && (originalRequest.url.includes("refresh") || originalRequest.url.includes("login"))) {
+    const isAuthEndpoint =
+      reqUrl.includes("auth/refresh") ||
+      reqUrl.includes("auth/login") ||
+      reqUrl.includes("auth/logout");
+
+    if (error.response && error.response.status === 401 && (!originalRequest || isAuthEndpoint)) {
       return Promise.reject(error);
     } else if (error.response && error.response.status === 401 && !originalRequest._retry) {
+      const currentToken = userStore.token;
+      if (!currentToken) {
+        userStore.logout(false);
+        return Promise.reject(error);
+      }
+
+      const authHeader = String(originalRequest.headers?.Authorization || "");
+      const sentToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : "";
+
+      if (sentToken && currentToken !== sentToken) {
+        originalRequest._retry = true;
+        originalRequest.headers = originalRequest.headers || {};
+        originalRequest.headers.Authorization = "Bearer " + currentToken;
+        return axios(originalRequest);
+      }
+
       try {
         originalRequest._retry = true;
 
-        const result = await axios({
-          method: "post",
-          url: urls.API_AUTH_REFRESH_TOKEN,
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: "Bearer " + userStore.refresh
-          }
-        });
-        if (result.status === 200) {
-          userStore.token = result.data.access;
-          originalRequest.headers.Authorization = "Bearer " + result.data.access;
-
-          return axios(originalRequest);
+        if (!refreshTokenPromise) {
+          refreshTokenPromise = axios({
+            method: "post",
+            url: urls.API_AUTH_REFRESH_TOKEN,
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: "Bearer " + currentToken
+            }
+          })
+            .then((result) => {
+              const newToken = result.data?.access_token;
+              if (result.status === 200 && newToken) {
+                userStore.token = newToken;
+                return newToken as string;
+              }
+              throw new Error("Invalid refresh response");
+            })
+            .finally(() => {
+              refreshTokenPromise = null;
+            });
         }
+
+        const newToken = await refreshTokenPromise;
+        originalRequest.headers = originalRequest.headers || {};
+        originalRequest.headers.Authorization = "Bearer " + newToken;
+
+        return axios(originalRequest);
       } catch (_error: any) {
-        if (_error.response && _error.response.data) {
-          userStore.logout();
+        userStore.logout(false);
+        if (_error?.response && _error.response.data) {
           return Promise.reject(_error.response.data);
         }
 
@@ -196,6 +233,9 @@ async function postForDownload(url: string, request: { filename: string }, secur
     link.setAttribute("download", filename);
     document.body.appendChild(link);
     link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(urlDownload), 1000);
+    return [response, null];
   } catch (error) {
     return [null, error];
   }

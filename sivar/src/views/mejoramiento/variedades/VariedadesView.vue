@@ -107,9 +107,14 @@
 <script setup lang="ts">
 import BackButton from "@/components/BackButton.vue";
 import { ref } from "vue";
-import ModuleCardComponent from "@/components/ModuleCardComponent.vue";
+import { onMounted } from "vue";
+import { useLinksStore } from "@/stores/links";
 
+const linksStore = useLinksStore();
 
+onMounted(async () => {
+  await linksStore.getLinks();
+});
 
 const data = ref({
   puedeAcceder: false,

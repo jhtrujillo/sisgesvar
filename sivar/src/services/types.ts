@@ -59,6 +59,8 @@ interface User {
   last_login: string;
   is_superuser: string;
   is_staff: string;
+  role?: string;
+  ambiente?: string[] | string;
 }
 
 interface Links {
@@ -115,6 +117,13 @@ interface Crossings {
   vrdad_pdre3: string;
   vrdad_pdre4: string;
   vrdad_pdre5: string;
+  vivero_plot?: string;
+  ubccion_nvra?: string;
+  id_actual_nvra?: string;
+  plntlas_ttles?: number | string | null;
+  plntlas_grmndas?: number | string | null;
+  obsrvcnes?: string | null;
+  [key: string]: any;
 }
 interface Variety {
   id_nm_vrdad: string;
@@ -264,7 +273,9 @@ interface CrossingInitialData {
   nm_prycto: string;
   cd_cntble: string;
   id_prycto: string;
-  numero: string;
+  numero: string | number;
+  bolsa_flores?: string | number;
+  combinedValue?: string;
 }
 interface Weighted {
   id_proyecto: string | null;
@@ -273,6 +284,8 @@ interface Weighted {
   nivel: string | null;
   id_ponderado: string | null;
   nombre: string;
+  equivalente?: string;
+  caracteristica?: string;
 }
 
 interface ParametizeWeighted {
@@ -298,11 +311,12 @@ interface Proyecto {
 
 interface Flor {
   numero: number;
+  cantidad_flores?: number;
   vrdad: string;
   id_pr: number;
   id_crcter: number;
   sxo: string;
-  polen: string;
+  polen: string | number | null;
   msco_r: string | null;
   rya_cfe_r: string | null;
   roya_naranja: string | null;
@@ -313,16 +327,22 @@ interface Flor {
   altura_planta: string;
   poblacion: string;
   scrsa: string;
+  [key: string]: any;
 }
 
 interface Viabilidad {
   varA: string;
   varB: string;
   viabilidad: boolean;
-  vm: number;
-  vm2: number;
-  polen: string;
-  polen2: string;
+  original_viabilidad?: boolean;
+  vm: number | string | null;
+  vm2: number | string | null;
+  polen: string | number | null;
+  polen2: string | number | null;
+  sxo?: string | null;
+  sxo2?: string | null;
+  cantidad_flores?: number;
+  cantidad_flores2?: number;
   proyecto: number;
   proyecto2: number;
   caracter: string;
@@ -331,6 +351,12 @@ interface Viabilidad {
   nombre_proyecto2: string;
   id_caracter: number;
   id_caracter2: number;
+  kinship_score?: number;
+  causa_veto?: string;
+  emasculado?: boolean;
+  flores_madre?: number;
+  flores_padre?: number;
+  [key: string]: any;
 }
 
 interface Distancias {
@@ -349,17 +375,27 @@ interface SuggestionCrossings {
   viabilidades: Viabilidad[][][];
   distancias: Distancias;
   ambiente: string;
+  flores_bg?: any[];
+  flores_pr?: any[];
+  flores_eiii?: any[];
+  testigo_limpio?: any;
 }
 interface Flor1 {
   numero: number;
   vrdad: string;
   id_pr: number;
   id_crcter: number;
+  vivero?: string | null;
+  polen?: number | string | null;
 }
 interface SuggestionCrossingsPerProject {
   flores: Flor1[];
   viabilidades: Viabilidad[][];
   distancias: Distancias;
+  flores_bg?: any[];
+  flores_pr?: any[];
+  flores_eiii?: any[];
+  testigo_limpio?: any;
 }
 
 interface Matrix {

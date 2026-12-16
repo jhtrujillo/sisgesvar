@@ -305,19 +305,25 @@
                   <div class="flex items-center justify-between border-b border-slate-200/50 pb-2">
                     <span class="text-xs font-bold text-slate-700 uppercase tracking-wider">Mosaico</span>
                     <span class="text-[9.5px] font-black px-2 py-0.5 rounded-full bg-slate-200 text-slate-700"
-                      >Suma: {{ (Number(motherProfile.traits?.mosaico_p || 0) + Number(fatherProfile.traits?.mosaico_p || 0)).toFixed(1) }}</span
+                      >Suma Grados: {{ getSumDiseaseGrades(motherProfile.traits?.mosaico_p, fatherProfile.traits?.mosaico_p, true) }}</span
                     >
                   </div>
                   <div class="grid grid-cols-2 gap-2 mt-3 text-center">
-                    <div class="p-2 rounded-xl" :class="getDiseaseClass(motherProfile.traits?.mosaico_p)">
+                    <div class="p-2 rounded-xl" :class="getDiseaseClass(pctToDiseaseGrade(motherProfile.traits?.mosaico_p))">
                       <span class="text-[9px] font-bold block opacity-60">Madre</span>
-                      <span class="text-xs font-black block mt-0.5">{{ getDiseaseLabel(motherProfile.traits?.mosaico_p) }}</span>
-                      <span class="text-[10px] font-extrabold mt-1 inline-block">Grado {{ formatScale(motherProfile.traits?.mosaico_p) }}</span>
+                      <span class="text-xs font-black block mt-0.5">{{ getDiseaseLabel(pctToDiseaseGrade(motherProfile.traits?.mosaico_p)) }}</span>
+                      <span class="text-[10px] font-extrabold mt-1 inline-block">
+                        Grado {{ pctToDiseaseGrade(motherProfile.traits?.mosaico_p) ?? "N/D" }}
+                        <span v-if="hasNumericVal(motherProfile.traits?.mosaico_p)" class="opacity-70">({{ formatScale(motherProfile.traits?.mosaico_p) }}%)</span>
+                      </span>
                     </div>
-                    <div class="p-2 rounded-xl" :class="getDiseaseClass(fatherProfile.traits?.mosaico_p)">
+                    <div class="p-2 rounded-xl" :class="getDiseaseClass(pctToDiseaseGrade(fatherProfile.traits?.mosaico_p))">
                       <span class="text-[9px] font-bold block opacity-60">Padre</span>
-                      <span class="text-xs font-black block mt-0.5">{{ getDiseaseLabel(fatherProfile.traits?.mosaico_p) }}</span>
-                      <span class="text-[10px] font-extrabold mt-1 inline-block">Grado {{ formatScale(fatherProfile.traits?.mosaico_p) }}</span>
+                      <span class="text-xs font-black block mt-0.5">{{ getDiseaseLabel(pctToDiseaseGrade(fatherProfile.traits?.mosaico_p)) }}</span>
+                      <span class="text-[10px] font-extrabold mt-1 inline-block">
+                        Grado {{ pctToDiseaseGrade(fatherProfile.traits?.mosaico_p) ?? "N/D" }}
+                        <span v-if="hasNumericVal(fatherProfile.traits?.mosaico_p)" class="opacity-70">({{ formatScale(fatherProfile.traits?.mosaico_p) }}%)</span>
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -327,19 +333,25 @@
                   <div class="flex items-center justify-between border-b border-slate-200/50 pb-2">
                     <span class="text-xs font-bold text-slate-700 uppercase tracking-wider">Carbón</span>
                     <span class="text-[9.5px] font-black px-2 py-0.5 rounded-full bg-slate-200 text-slate-700"
-                      >Suma: {{ (Number(motherProfile.traits?.carbon_p || 0) + Number(fatherProfile.traits?.carbon_p || 0)).toFixed(1) }}</span
+                      >Suma Grados: {{ getSumDiseaseGrades(motherProfile.traits?.carbon_p, fatherProfile.traits?.carbon_p, true) }}</span
                     >
                   </div>
                   <div class="grid grid-cols-2 gap-2 mt-3 text-center">
-                    <div class="p-2 rounded-xl" :class="getDiseaseClass(motherProfile.traits?.carbon_p)">
+                    <div class="p-2 rounded-xl" :class="getDiseaseClass(pctToDiseaseGrade(motherProfile.traits?.carbon_p))">
                       <span class="text-[9px] font-bold block opacity-60">Madre</span>
-                      <span class="text-xs font-black block mt-0.5">{{ getDiseaseLabel(motherProfile.traits?.carbon_p) }}</span>
-                      <span class="text-[10px] font-extrabold mt-1 inline-block">Grado {{ formatScale(motherProfile.traits?.carbon_p) }}</span>
+                      <span class="text-xs font-black block mt-0.5">{{ getDiseaseLabel(pctToDiseaseGrade(motherProfile.traits?.carbon_p)) }}</span>
+                      <span class="text-[10px] font-extrabold mt-1 inline-block">
+                        Grado {{ pctToDiseaseGrade(motherProfile.traits?.carbon_p) ?? "N/D" }}
+                        <span v-if="hasNumericVal(motherProfile.traits?.carbon_p)" class="opacity-70">({{ formatScale(motherProfile.traits?.carbon_p) }}%)</span>
+                      </span>
                     </div>
-                    <div class="p-2 rounded-xl" :class="getDiseaseClass(fatherProfile.traits?.carbon_p)">
+                    <div class="p-2 rounded-xl" :class="getDiseaseClass(pctToDiseaseGrade(fatherProfile.traits?.carbon_p))">
                       <span class="text-[9px] font-bold block opacity-60">Padre</span>
-                      <span class="text-xs font-black block mt-0.5">{{ getDiseaseLabel(fatherProfile.traits?.carbon_p) }}</span>
-                      <span class="text-[10px] font-extrabold mt-1 inline-block">Grado {{ formatScale(fatherProfile.traits?.carbon_p) }}</span>
+                      <span class="text-xs font-black block mt-0.5">{{ getDiseaseLabel(pctToDiseaseGrade(fatherProfile.traits?.carbon_p)) }}</span>
+                      <span class="text-[10px] font-extrabold mt-1 inline-block">
+                        Grado {{ pctToDiseaseGrade(fatherProfile.traits?.carbon_p) ?? "N/D" }}
+                        <span v-if="hasNumericVal(fatherProfile.traits?.carbon_p)" class="opacity-70">({{ formatScale(fatherProfile.traits?.carbon_p) }}%)</span>
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -517,25 +529,34 @@ const loadProgenitorsData = async () => {
 
 // Determinar viabilidad acumulada (Veto Sanitario)
 // En Cenicaña, si la suma de escalas en Mosaico, Carbón o Royas supera cierto umbral, hay veto.
-// Evaluamos en base a los datos recuperados:
+const hasNumericVal = (val: any): boolean => {
+  return val !== undefined && val !== null && val !== "" && val !== "N/D" && val !== "N/A" && !isNaN(Number(val));
+};
+
+// Convierte porcentaje de incidencia de Mosaico/Carbón a Grado Cenicaña 1–9 (idéntico a Evaluacion en BD)
+const pctToDiseaseGrade = (val: any): number | null => {
+  if (!hasNumericVal(val)) return null;
+  const v = Number(val);
+  if (v <= 2) return 1;
+  if (v <= 3) return 2;
+  if (v <= 5) return 3;
+  if (v <= 8) return 4;
+  if (v <= 11) return 5;
+  if (v <= 15) return 6;
+  if (v <= 22) return 7;
+  if (v <= 30) return 8;
+  return 9;
+};
+
+const getSumDiseaseGrades = (valM: any, valF: any, fromPct: boolean = false): string => {
+  const gM = fromPct ? pctToDiseaseGrade(valM) : (hasNumericVal(valM) ? Number(valM) : null);
+  const gF = fromPct ? pctToDiseaseGrade(valF) : (hasNumericVal(valF) ? Number(valF) : null);
+  if (gM === null || gF === null) return "N/D";
+  return fromPct ? String(gM + gF) : (gM + gF).toFixed(1);
+};
+
+// Respetar el dictamen real de la matriz (initiallyViable) para evitar contradecir los niveles configurados en el Paso 2
 const isViable = computed(() => {
-  if (!motherProfile.value.traits || !fatherProfile.value.traits) return props.initiallyViable;
-
-  const mTraits = motherProfile.value.traits;
-  const fTraits = fatherProfile.value.traits;
-
-  // Umbral máximo acumulado para Mosaico: 10 (ej: Madre Susceptible 8 + Padre Tolerante 4 = 12 > 10, VETO)
-  const sumaMosaico = Number(mTraits.mosaico_p || 0) + Number(fTraits.mosaico_p || 0);
-  if (sumaMosaico > 10) return false;
-
-  // Umbral Carbón: 10
-  const sumaCarbon = Number(mTraits.carbon_p || 0) + Number(fTraits.carbon_p || 0);
-  if (sumaCarbon > 10) return false;
-
-  // Royas sumatoria de seguridad
-  const sumaRoyaCafe = Number(mTraits.roya_cafe_r || 0) + Number(fTraits.roya_cafe_r || 0);
-  if (sumaRoyaCafe > 11) return false;
-
   return props.initiallyViable;
 });
 
@@ -624,12 +645,17 @@ const getPercentageOf = (val: any, maxVal: number) => {
   return `${pct}%`;
 };
 
-// Determinar qué progenitor es superior para cada característica
+// Determinar qué progenitor es superior para cada característica (sin premiar datos faltantes como 0)
 const getWinnerClass = (trait: string, lowerIsBetter: boolean = false) => {
-  const mVal = Number(motherProfile.value.traits?.[trait] || 0);
-  const fVal = Number(fatherProfile.value.traits?.[trait] || 0);
+  const rawM = motherProfile.value.traits?.[trait];
+  const rawF = fatherProfile.value.traits?.[trait];
+  if (!hasNumericVal(rawM) || !hasNumericVal(rawF)) {
+    return "bg-slate-100 text-slate-650 border border-slate-200/50";
+  }
 
-  if (mVal === fVal || (!mVal && !fVal)) {
+  const mVal = Number(rawM);
+  const fVal = Number(rawF);
+  if (mVal === fVal) {
     return "bg-slate-100 text-slate-650 border border-slate-200/50";
   }
 
@@ -638,10 +664,13 @@ const getWinnerClass = (trait: string, lowerIsBetter: boolean = false) => {
 };
 
 const getWinnerLabel = (trait: string, label: string, lowerIsBetter: boolean = false) => {
-  const mVal = Number(motherProfile.value.traits?.[trait] || 0);
-  const fVal = Number(fatherProfile.value.traits?.[trait] || 0);
+  const rawM = motherProfile.value.traits?.[trait];
+  const rawF = fatherProfile.value.traits?.[trait];
+  if (!hasNumericVal(rawM) || !hasNumericVal(rawF)) return "Datos Incompletos";
 
-  if (mVal === fVal || (!mVal && !fVal)) return "Equilibrado";
+  const mVal = Number(rawM);
+  const fVal = Number(rawF);
+  if (mVal === fVal) return "Equilibrado";
 
   const isMotherBetter = lowerIsBetter ? mVal < fVal : mVal > fVal;
   return isMotherBetter ? "♀ Madre Superior" : "♂ Padre Superior";

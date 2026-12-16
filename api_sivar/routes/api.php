@@ -42,23 +42,25 @@ Route::group([
     // Route::get('getParentsRecursion/{var}', [\App\Http\Controllers\VarietyController::class, 'getParentsRecursion']);
     Route::get('getParentsRecursion/{var}/{parents}/{relationship}/{type}', [\App\Http\Controllers\VarietyController::class, 'getParentsRecursion']);
     Route::get('getParentsNivelRecursion/{var}/{parents}/{relationship}/{type}/{nivel}', [\App\Http\Controllers\VarietyController::class, 'getParentsNivelRecursion']);
-    Route::get('getParentsLevel/{var}', [\App\Http\Controllers\VarietyController::class, 'getParentsLevel']);
-    Route::get('getParents/{var}', [\App\Http\Controllers\VarietyController::class, 'getParents']);
+    Route::get('getParentsLevel/{var}', [\App\Http\Controllers\VarietyController::class, 'getParentsLevel'])->where('var', '.*');
+    Route::get('getParents/{var}', [\App\Http\Controllers\VarietyController::class, 'getParents'])->where('var', '.*');
 
     Route::get('crossingList', [\App\Http\Controllers\CrossingController::class, 'crossingList']);
-    Route::get('/crossing/programming', [\App\Http\Controllers\CrossingController::class, 'list']);
     Route::get('crossingInitialData', [\App\Http\Controllers\CrossingController::class, 'crossingInitialData']);
     Route::get('listarFlores/{proyectos}/{fechai}/{fechaf}', [\App\Http\Controllers\CrossingController::class, 'listarFlores']);
     Route::get('parametizeWeightedCrossing/{proyecto}/{mega_ambiente}', [\App\Http\Controllers\CrossingController::class, 'parametizeWeightedCrossing']);
     Route::post('modifyFeatures/{caracteristica}/{proyecto}/{nivel}/{ponderado}/{ambiente}/{nuevo}', [\App\Http\Controllers\CrossingController::class, 'modifyFeatures']);
-    Route::get('calcularViabilidadCaracteristica/{caracteristica}/{florA}/{florB}/{ponderado}/{testigo}', [\App\Http\Controllers\CrossingController::class, 'calcularViabilidadCaracteristica']);
     Route::get('crearOrigenCruzamiento/{id_cruzamiento}', [\App\Http\Controllers\CrossingController::class, 'crearOrigenCruzamiento']);
     Route::get('generateMatrix/{proyectos}/{proyecto}/{testigo}/{ambiente}/{caracter?}', [\App\Http\Controllers\CrossingController::class, 'generateMatrix']);
     Route::get('suggestionCrossings/{proyectos}/{proyecto}/{testigo}/{ambiente}', [\App\Http\Controllers\CrossingController::class, 'suggestionCrossings']);
     Route::get('suggestionCrossingsPerProject/{proyectos}/{proyecto}/{testigo}/{ambiente}/{caracter?}', [\App\Http\Controllers\CrossingController::class, 'suggestionCrossingsPerProject']);
     Route::get('/crossing/programming/change_proyect_flower/{variedad}/{proyecto}/{bolsa}', [\App\Http\Controllers\CrossingController::class, 'enviarFlorAProyecto']);
+    Route::post('/crossing/programming/assign_flower_to_project', [\App\Http\Controllers\CrossingController::class, 'assignFlowerToProject']);
     Route::get('/crossing/programming/flores_otros_proyectos', [\App\Http\Controllers\CrossingController::class, 'floresOtrosProyectos']);
     Route::get('/crossing/programming/devolver_flor_bolsa_comun/{variedad}/{proyecto}', [\App\Http\Controllers\CrossingController::class, 'devolverFlorABolsaComun']);
+    Route::post('/crossing/programming/return_flower_to_common_bag', [\App\Http\Controllers\CrossingController::class, 'returnFlowerToCommonBag']);
+    Route::post('/crossing/programming/vaciar_bolsa_comun', [\App\Http\Controllers\CrossingController::class, 'vaciarBolsaComun']);
+    Route::post('/crossing/programming/vaciar_todas_flores', [\App\Http\Controllers\CrossingController::class, 'vaciarTodasLasFlores']);
     Route::get('sugerenciasCruzamientosBolsaComun/{proyectos}/{proyecto}/{testigo}/{ambiente}', [\App\Http\Controllers\CrossingController::class, 'sugerenciasCruzamientosBolsaComun']);
     Route::get('/crossing/programming/send_common_bag/{variedad}', [\App\Http\Controllers\CrossingController::class, 'enviarABolsaComun']);
     Route::get('criteriosBancoGermoplasmaPorVariedad/{variedad}', [\App\Http\Controllers\CrossingController::class, 'criteriosBancoGermoplasmaPorVariedad']);
@@ -73,9 +75,11 @@ Route::group([
     Route::get('/crossing/programming/get_by_ponderado/{idPonderado}', [\App\Http\Controllers\CrossingController::class, 'obtenerCruzamientosPorPonderado']);
     Route::get('/crossing/programming/send_mail/{string}', [\App\Http\Controllers\CrossingController::class, 'enviarCorreoPracticos']);
     Route::get('/consolidadoDatatable/{tipo}', [\App\Http\Controllers\CrossingController::class, 'consolidadoDatatable']);
-    Route::match(['get', 'post'], '/crossing/upload', [\App\Http\Controllers\CrossingController::class, 'cargarCruzamientosPost']);
+    Route::get('/crossing/upload', [\App\Http\Controllers\CrossingController::class, 'cargarCruzamientos']);
+    Route::post('/crossing/upload', [\App\Http\Controllers\CrossingController::class, 'cargarCruzamientosPost']);
     Route::get('/crossing/upload1/{proyecto}/{usuario}/{cruzamiento_id}/{madre}/{padre}/{porcentaje_germinacion}/{gramos}/{plantulas_estimadas}', [\App\Http\Controllers\CrossingController::class, 'cargarCruzamientoMexico']);
-    Route::match(['get', 'post'], '/crossing/modify', [\App\Http\Controllers\CrossingController::class, 'modificarCruzamientoPost']);
+    Route::get('/crossing/modify/{id}', [\App\Http\Controllers\CrossingController::class, 'modificarCruzamiento']);
+    Route::post('/crossing/modify', [\App\Http\Controllers\CrossingController::class, 'modificarCruzamientoPost']);
     Route::get('/obtenerIdFlorCruzamiento/{a}/{b}/{c}', [\App\Http\Controllers\CrossingController::class, 'obtenerIdFlorCruzamiento']);
 
     //Experimentos
@@ -89,7 +93,7 @@ Route::group([
     Route::get('getTreatmentsSeason/{ano}/{id_dsno_enc}/{min_plantulas}/{plantulas_ttles}', [\App\Http\Controllers\ExperimentosController::class, 'getTreatmentsSeason']);
     Route::get('getTreatmentsExperiments/{id_dsno_enc_f}/{id_dsno_enc_i}', [\App\Http\Controllers\ExperimentosController::class, 'getTreatmentsExperiments']);
     Route::post('addDisenoDetalle/{id_dsno_enc}/{cTestigo}/{nTipoParcela}/{nTotalPlantas}/{arrIds}', [\App\Http\Controllers\ExperimentosController::class, 'addDisenoDetalle']);  
-    Route::post('addDisenoDetalles/{id_dsno_enc}/{nTipoParcela}/{cTestigo}/{nTotalPlantas}/{arrIds}', [\App\Http\Controllers\ExperimentosController::class, 'addDisenoDetalles']);  
+    Route::post('addDisenoDetalles/{id_dsno_enc}/{nTipoParcela}/{cTestigo}/{nTotalPlantas}/{arrIds}', [\App\Http\Controllers\ExperimentosController::class, 'addDisenosDetalles']);  
     Route::post('addDesingsDetails', [\App\Http\Controllers\ExperimentosController::class, 'addDisenosDetalles']);  
     Route::post('addDisenoDetalles', [\App\Http\Controllers\ExperimentosController::class, 'addDisenosDetalles']);  
     Route::post('removeDetalle/{id_dsno_enc}/{arrIds}', [\App\Http\Controllers\ExperimentosController::class, 'removeDetalle']);  
@@ -136,7 +140,10 @@ Route::group([
     // Módulo Laboratorio - Inventario    
     // Módulo Siembra-Campo: Viveros
         Route::get('siembra-campo/viveros/search-import', [\App\Http\Controllers\ViveroController::class, 'searchForImport']);
-    Route::post('siembra-campo/floracion/download-sheets', [\App\Http\Controllers\FloracionImportController::class, 'downloadSheets']);    Route::post('siembra-campo/floracion/validate-import', [\App\Http\Controllers\FloracionImportController::class, 'validateImport']);
+    Route::post('siembra-campo/floracion/download-sheets', [\App\Http\Controllers\FloracionImportController::class, 'downloadSheets']);
+    Route::post('siembra-campo/floracion/scan-viveros', [\App\Http\Controllers\FloracionImportController::class, 'scanViveros']);
+    Route::post('siembra-campo/floracion/quick-create-vivero', [\App\Http\Controllers\FloracionImportController::class, 'quickCreateVivero']);
+    Route::post('siembra-campo/floracion/validate-import', [\App\Http\Controllers\FloracionImportController::class, 'validateImport']);
     Route::post('siembra-campo/floracion/execute-import', [\App\Http\Controllers\FloracionImportController::class, 'executeImport']);
 
     Route::get('siembra-campo/viveros', [\App\Http\Controllers\ViveroController::class, 'index']);
