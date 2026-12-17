@@ -491,7 +491,7 @@ class CrossingService
         $fechaf = Carbon::today()->format('Y-m-d');
         $fechai = Carbon::yesterday()->format('Y-m-d');
 
-        $proyectos = Projects::selectRaw('remote_pg_sipro.nm_prycto, remote_pg_sipro.cd_cntble, remote_pg_sipro.id_prycto, count(*) as numero')
+        $proyectos = Proyecto::selectRaw('remote_pg_sipro.nm_prycto, remote_pg_sipro.cd_cntble, remote_pg_sipro.id_prycto, count(*) as numero')
             ->join('floracion', 'floracion.id_pr', '=', 'remote_pg_sipro.id_prycto')
             ->groupBy('remote_pg_sipro.id_prycto', 'remote_pg_sipro.nm_prycto', 'remote_pg_sipro.cd_cntble')
             ->havingRaw('count(*) > 0')
@@ -739,7 +739,7 @@ class CrossingService
         $fechai = Carbon::yesterday()->format('Y-m-d');
         $fechaf = Carbon::today()->format('Y-m-d');
 
-        return Projects::selectRaw("
+        return Proyecto::selectRaw("
                 remote_pg_sipro.nm_prycto,
                 remote_pg_sipro.cd_cntble,
                 remote_pg_sipro.id_prycto,
@@ -1436,18 +1436,17 @@ class CrossingService
 
     public function proyectosConFlores($modelName, $term, $id, $text)
     {
-        $allowedModels = ['Projects'];
+        $modelMap = [
+            'Projects' => Proyecto::class,
+            'Proyecto' => Proyecto::class,
+        ];
         $allowedColumns = ['id_prycto', 'cd_cntble', 'nm_prycto'];
 
-        if (!in_array($modelName, $allowedModels, true) || !in_array($id, $allowedColumns, true) || !in_array($text, $allowedColumns, true)) {
+        if (!isset($modelMap[$modelName]) || !in_array($id, $allowedColumns, true) || !in_array($text, $allowedColumns, true)) {
             return null;
         }
 
-        $modelClass = "\\App\\Models\\" . $modelName;
-
-        if (!class_exists($modelClass)) {
-            return null;
-        }
+        $modelClass = $modelMap[$modelName];
 
         $formattedTags = [];
 
